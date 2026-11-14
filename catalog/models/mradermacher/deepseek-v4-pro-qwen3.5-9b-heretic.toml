@@ -1,0 +1,88 @@
+# Model entry (ALK-SP-0011.R7): DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic, a Qwen3.5 9B reasoning
+# distillation with a vision projector. Pulled as `alkahest/mradermacher/deepseek-v4-pro-qwen3.5-9b-heretic[:tag]`
+# (first variant = default tag). Files come from the Hugging Face repository
+# mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF (Apache-2.0) pinned at the commit in the URLs;
+# sha256 and size are the LFS values reported by the Hugging Face API. Needs a llama.cpp with the `qwen35`
+# architecture (any recent mainline build). Sampling values are the Qwen3.5 thinking-mode defaults.
+# The chat template is the one embedded in the GGUF. This is an uncensored community model: output is not filtered.
+name = "mradermacher/deepseek-v4-pro-qwen3.5-9b-heretic"
+description = "DeepSeek-V4-Pro distilled Qwen3.5 9B, uncensored (heretic) reasoning model with vision, static quants by mradermacher."
+license = "apache-2.0"
+homepage = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF"
+tags = ["chat", "reasoning", "thinking", "vision", "uncensored", "small"]
+
+[[variants]]
+tag = "q4_k_m"
+format = "gguf"
+quant = "Q4_K_M"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf"
+sha256 = "b4363b5710a29a03cab49bc10df92ca688f891eba1a63cae912e4d96f3fd7a65"
+size = 5780092768
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+sha256 = "21b2f36f6a4fd8302b68ebd4fc81cd62e12acaa0d6034a24e2dd6817cd5ce643"
+size = 624230112
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+
+[[variants]]
+tag = "q5_k_m"
+format = "gguf"
+quant = "Q5_K_M"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q5_K_M.gguf"
+sha256 = "8c2d1fe7840b2e684b00190cbe5223ee9cdc13dca0501bee5a50a04c73985ab0"
+size = 6642546528
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q5_K_M.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+sha256 = "21b2f36f6a4fd8302b68ebd4fc81cd62e12acaa0d6034a24e2dd6817cd5ce643"
+size = 624230112
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+
+[[variants]]
+tag = "q6_k"
+format = "gguf"
+quant = "Q6_K"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q6_K.gguf"
+sha256 = "a0abb45272377b819c80dcf666e32f5249e7afda1f22cd1bed930baa35a785da"
+size = 7558903648
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q6_K.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+sha256 = "21b2f36f6a4fd8302b68ebd4fc81cd62e12acaa0d6034a24e2dd6817cd5ce643"
+size = 624230112
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+
+[[variants]]
+tag = "q8_0"
+format = "gguf"
+quant = "Q8_0"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q8_0.gguf"
+sha256 = "75109e50a24e435e0670b5d8154f5507207d1566bff85ba58c6f02dcc2fdb840"
+size = 9786062688
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q8_0.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/a713868aa6cd2df2225dee8f77d1b8b07414d742/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"
+sha256 = "21b2f36f6a4fd8302b68ebd4fc81cd62e12acaa0d6034a24e2dd6817cd5ce643"
+size = 624230112
+filename = "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf"

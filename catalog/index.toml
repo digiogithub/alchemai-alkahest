@@ -24,7 +24,7 @@ size = 3539
 
 [[files]]
 path = "engines/llama-cpp.toml"
-sha256 = "e697d8a0c9f39f0963dc9c02dcc00ab9163165c5ddbf5f76bc235cf3cf377556"
+sha256 = "dceb74debf26c1ecdfeb4994794ee9ca0119e862e32a71a53211bd3ebd9d223e"
 size = 15113
 
 [[files]]
@@ -53,6 +53,11 @@ sha256 = "0eef725f21d179b0ecbb301c8e31a23fca1e7e9ee5baeb670e9d34f16b14cee3"
 size = 3380
 
 [[files]]
+path = "models/mradermacher/deepseek-v4-pro-qwen3.5-9b-heretic.toml"
+sha256 = "36f8fbe7703aa4d92eda97b238b51a73ad2d6cc0e1b71a95d171defdb7dc70f1"
+size = 5227
+
+[[files]]
 path = "models/prism-ml/ternary-bonsai-2-2b.toml"
 sha256 = "8f46f7513fb17a0b10cd2d3153f713afb55bc413355123a87fbd3f5e3e9962ac"
 size = 3932
@@ -71,3 +76,8 @@ size = 3935
 path = "models/qwen/qwen2.5-0.5b-instruct.toml"
 sha256 = "3a39356c0e76508c9d63dc34da29958d44e3201e3a713520847b5c8d94c0e54d"
 size = 1590
+
+[[files]]
+path = "models/unsloth/qwen3.8-27b.toml"
+sha256 = "c0658e061398f1a92fff74db9ac8b4c7071e33bc434ad9581c9815fc6892ab8b"
+size = 5922

@@ -1,6 +1,6 @@
 # Engine recipe: mainline llama.cpp (ALK-SP-0003.R3/R4/R6; ALK-US-0026, ALK-US-0049, ALK-US-0050).
 #
-# Pinned to one upstream release tag (b11970). Every sha256 is the digest GitHub reports for the
+# Pinned to one upstream release tag (b12387). Every sha256 is the digest GitHub reports for the
 # release asset (`digest` field of the releases API). Moving the pin means editing this file,
 # re-checking the digests and running the install tests with ALKAHEST_TEST_NET=1 and
 # ALKAHEST_TEST_GPU=1.
@@ -10,7 +10,7 @@
 #   cuda12.8   Linux x64. Needs an NVIDIA driver for CUDA 12.8+ and the CUDA 12 runtime libraries
 #              (libcudart, libcublas) installed system-wide; the upstream `cudart-llama-*` archive
 #              (440-590 MB) bundles them and is not installed by this recipe.
-#   cuda13.4   Linux x64/arm64, Windows x64. Needs a driver for CUDA 13.4+ (same runtime note).
+#   cuda13.5   Linux x64/arm64, Windows x64. Needs a driver for CUDA 13.5+ (same runtime note).
 #   cuda12.4   Windows x64. Needs a driver for CUDA 12.4+; the CUDA DLLs come from the separate
 #              `cudart-llama-bin-win-cuda-12.4-x64.zip` (391 MB) or a CUDA toolkit on PATH.
 #   vulkan     any Vulkan 1.x GPU through the system loader.
@@ -24,7 +24,7 @@
 # Every variant also carries `source` build steps (`engines install --from-source`).
 
 id = "llama-cpp"
-version = "b11970"
+version = "b12387"
 description = "llama.cpp (mainline)"
 license = "MIT"
 homepage = "https://github.com/ggml-org/llama.cpp"
@@ -37,54 +37,54 @@ accelerator = "cpu"
 [[variants."cpu".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-x64.tar.gz"
-sha256 = "f2c593db80aac0f64045ee6b4581e21a534bb7f6b4436481ed63bceb102b50b0"
-size = 22691990
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-x64.tar.gz"
+sha256 = "9c58ebcd5a704e879cfadf2bbcb1fb1ec8ad4a5bec761fc58b3515864dd5e37a"
+size = 23337268
 format = "tar.gz"
 strip_components = 1
 [[variants."cpu".assets]]
 os = "linux"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-arm64.tar.gz"
-sha256 = "38edccb6422e3594f61fb11b35539686997997c8c386f342efbd15e6b6b9b5cc"
-size = 18426731
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-arm64.tar.gz"
+sha256 = "cb6acd002e11ebdad9eca716c72a7a5275afbb0ae9be36d25a9199bf306a67bf"
+size = 18974458
 format = "tar.gz"
 strip_components = 1
 [[variants."cpu".assets]]
 os = "macos"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-macos-arm64.tar.gz"
-sha256 = "7663cc0b4c23e5659a9cf129f8af085bc042faccc36ef39aee8e57c7ef49d0b1"
-size = 16465031
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-macos-arm64.tar.gz"
+sha256 = "a654e6020f85d71274f1cf29460caec6537db31decc95a1a9e2f91ce05e648d7"
+size = 16923428
 format = "tar.gz"
 strip_components = 1
 [[variants."cpu".assets]]
 os = "macos"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-macos-x64.tar.gz"
-sha256 = "59695a4412788ec8c2bc131dc8c951a1a0c5c46e388e01f3cfbb632157983e8f"
-size = 12207800
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-macos-x64.tar.gz"
+sha256 = "624b91b4af91212631a0a2518ba8405b9cd9f14cad50498d27c3d421453d1b3c"
+size = 12669627
 format = "tar.gz"
 strip_components = 1
 [[variants."cpu".assets]]
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-cpu-x64.zip"
-sha256 = "469d0ee06555ed35f846c881708544e0d8787adcb49409571e435b88933daf16"
-size = 24408564
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cpu-x64.zip"
+sha256 = "ced8482efac76c5f24398b97a6fe1662109038ec3b880686fd7c7c8f22bc5d99"
+size = 25124944
 format = "zip"
 strip_components = 0
 [[variants."cpu".assets]]
 os = "windows"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-cpu-arm64.zip"
-sha256 = "646b5bd6ceaf9cf1e102b680c181f2e8b7ad561e272e1a1f60fdd1733ed9e038"
-size = 13020733
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cpu-arm64.zip"
+sha256 = "d77e3fae0f188e2232b481eda455fca3b43f869ef3a6589e3499964f8df62358"
+size = 13466926
 format = "zip"
 strip_components = 0
 [variants."cpu".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_NATIVE=OFF", "-DGGML_CPU_ALL_VARIANTS=ON", "-DGGML_BACKEND_DL=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -98,7 +98,7 @@ native = true
 notes = "Compiled for this machine's CPU (GGML_NATIVE=ON); needs git, cmake and ninja; not portable."
 [variants."cpu-native".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_NATIVE=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -114,7 +114,7 @@ native = true
 notes = "Compiled for this machine's CUDA GPUs (CMAKE_CUDA_ARCHITECTURES=native, or --cuda-arch); needs the CUDA toolkit (nvcc), git, cmake and ninja; not portable."
 [variants."cuda-native".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_CUDA=ON", "-DCMAKE_CUDA_ARCHITECTURES=native"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -127,23 +127,23 @@ notes = "Needs the CUDA 12 runtime libraries (libcudart, libcublas) installed on
 [[variants."cuda12.8".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-cuda-12.8-x64.tar.gz"
-sha256 = "34ed16f00c48974b972657bcefb63da3b0681a1ed2668b151962caa16e771610"
-size = 182530836
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-cuda-12.8-x64.tar.gz"
+sha256 = "dd2231d2708a17d8f5e1b0455017d3cb7f446281607eaaece3935882e172a299"
+size = 199480837
 format = "tar.gz"
 strip_components = 1
 [[variants."cuda12.8".companions]]
 name = "cuda-runtime"
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/cudart-llama-b11970-bin-ubuntu-cuda-12.8-x64.tar.gz"
-sha256 = "b32550c47479c5e9f953b08e5e0ba2c2c4dad57fca94e61616bbe493eb53fea1"
-size = 594372380
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-b12387-bin-ubuntu-cuda-12.8-x64.tar.gz"
+sha256 = "57c1f0e468422671fd49f88eb4fe444b0272a5977db23f31374250f7f08e180b"
+size = 594371573
 format = "tar.gz"
 strip_components = 1
 [variants."cuda12.8".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_CUDA=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -156,86 +156,86 @@ notes = "Windows: CUDA DLLs come from a CUDA toolkit on PATH, or `--with-runtime
 [[variants."cuda12.4".assets]]
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-cuda-12.4-x64.zip"
-sha256 = "f80904d4639d9a2e01c9ab828e9caffd56ce3ab8f47f08b352ba81d521cf68ec"
-size = 279764162
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cuda-12.4-x64.zip"
+sha256 = "939c94e827c8bc74e2841c5b05643cf35a81b46ec01c6fb0d2732ed41970c2e7"
+size = 319407424
 format = "zip"
 strip_components = 0
 [[variants."cuda12.4".companions]]
 name = "cuda-runtime"
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/cudart-llama-bin-win-cuda-12.4-x64.zip"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-bin-win-cuda-12.4-x64.zip"
 sha256 = "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
 size = 391443627
 format = "zip"
 strip_components = 0
 [variants."cuda12.4".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DGGML_CUDA=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
 
 
-[variants."cuda13.4"]
+[variants."cuda13.5"]
 accelerator = "cuda"
-cuda = "13.4"
+cuda = "13.5"
 notes = "Needs the CUDA 13 runtime libraries on the host, or `--with-runtime` to unpack upstream's cudart archive (440 to 552 MB on Linux, 423 MB on Windows)."
-[[variants."cuda13.4".assets]]
+[[variants."cuda13.5".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-cuda-13.4-x64.tar.gz"
-sha256 = "030af55592f7adc300a52b4540efb97d70d065c36bf1745aa44dd0af56d861e4"
-size = 163959297
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-cuda-13.5-x64.tar.gz"
+sha256 = "a2a1df59bcbec3239e052b1b22c4ccb8877de308d891f9ba284c5e19c8824f5e"
+size = 201719656
 format = "tar.gz"
 strip_components = 1
-[[variants."cuda13.4".assets]]
-os = "linux"
-arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-cuda-13.4-arm64.tar.gz"
-sha256 = "fad122e42a1d4eb5f7e0f0095a931bd27ee5dd71f1f977f18718bcbcfabe3894"
-size = 159078714
-format = "tar.gz"
-strip_components = 1
-[[variants."cuda13.4".assets]]
-os = "windows"
-arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-cuda-13.4-x64.zip"
-sha256 = "0201f55b616a73c6890a309d98f9ddb5d6d2cdf24de4d84b8c1ac85fdcf0701c"
-size = 164987617
-format = "zip"
-strip_components = 0
-[[variants."cuda13.4".companions]]
-name = "cuda-runtime"
-os = "linux"
-arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/cudart-llama-b11970-bin-ubuntu-cuda-13.4-x64.tar.gz"
-sha256 = "50da0c6d3292d38e5bf1615ede791a22c9f809211ae81a45d31e9a445b08a77e"
-size = 440232326
-format = "tar.gz"
-strip_components = 1
-[[variants."cuda13.4".companions]]
-name = "cuda-runtime"
+[[variants."cuda13.5".assets]]
 os = "linux"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/cudart-llama-b11970-bin-ubuntu-cuda-13.4-arm64.tar.gz"
-sha256 = "2be4783cc9663f8b41431c2258d200c7902bc7996223ed5667c1720dfdbad5e2"
-size = 552521501
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+sha256 = "fe7c16830c11cf1374e14403afbc4d0066a161d052b1218f04523b4bd7e3dde9"
+size = 196818861
 format = "tar.gz"
 strip_components = 1
-[[variants."cuda13.4".companions]]
+[[variants."cuda13.5".assets]]
+os = "windows"
+arch = "x86_64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cuda-13.5-x64.zip"
+sha256 = "451b353723c8ef9788ed0b6757010500f01d89ffac6f9d7dc910997847f0361d"
+size = 202791657
+format = "zip"
+strip_components = 0
+[[variants."cuda13.5".companions]]
+name = "cuda-runtime"
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-b12387-bin-ubuntu-cuda-13.5-x64.tar.gz"
+sha256 = "ed84c96b7a0f885365d5fa9e0496404b6f3b0317644b81adcf8081f95ee1fdb6"
+size = 444078562
+format = "tar.gz"
+strip_components = 1
+[[variants."cuda13.5".companions]]
+name = "cuda-runtime"
+os = "linux"
+arch = "aarch64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-b12387-bin-ubuntu-cuda-13.5-arm64.tar.gz"
+sha256 = "13119e3f70901ddb3755fe29d0494b45796787e4058c4cb0fdfcf2a6d8fbf4c2"
+size = 559873150
+format = "tar.gz"
+strip_components = 1
+[[variants."cuda13.5".companions]]
 name = "cuda-runtime"
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/cudart-llama-bin-win-cuda-13.4-x64.zip"
-sha256 = "738f8c251ac22b70c3ae6f83a10cf222725df0395246a2cf58f32bdb85fbe668"
-size = 423535356
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-bin-win-cuda-13.5-x64.zip"
+sha256 = "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+size = 426314199
 format = "zip"
 strip_components = 0
-[variants."cuda13.4".source]
+[variants."cuda13.5".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_CUDA=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -246,38 +246,38 @@ accelerator = "vulkan"
 [[variants."vulkan".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-vulkan-x64.tar.gz"
-sha256 = "344cbee7d2d58921111ff21f8bc3cec775cd845d4fd8f2a61404c38fb1eff5e2"
-size = 35474920
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-vulkan-x64.tar.gz"
+sha256 = "e75a1996f918e94515c6e2f156693c310dd7b0666f635252e8a32d8bb8b9a382"
+size = 36191448
 format = "tar.gz"
 strip_components = 1
 [[variants."vulkan".assets]]
 os = "linux"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-vulkan-arm64.tar.gz"
-sha256 = "669bba525bccf6e0ca76d3710379b30655faa9ff90deefc3b076b92b6d075f11"
-size = 28841799
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-vulkan-arm64.tar.gz"
+sha256 = "a30d146ce6178481f66d40f2e9f87cf3ef47d254fcbd5e4d9f330f2f8ae40711"
+size = 29472885
 format = "tar.gz"
 strip_components = 1
 [[variants."vulkan".assets]]
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-vulkan-x64.zip"
-sha256 = "2d043e717386c03caa1f150fbcf6c37b513d9872ed44f5d41706b2fecc14617b"
-size = 37346727
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-vulkan-x64.zip"
+sha256 = "68462280e0801af67a5a02617cf155a0fa8018fd5f805b2285157b771c10da12"
+size = 38119681
 format = "zip"
 strip_components = 0
 [[variants."vulkan".assets]]
 os = "windows"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-vulkan-arm64.zip"
-sha256 = "b0fd4d162bd948ff996299bf7d3a27e367a747f9f1cb37c6070478b3680fe9ee"
-size = 25550127
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-vulkan-arm64.zip"
+sha256 = "d82aab38a46ebaeb174e85487febbc7774da57538adb94c82d57861b674145d1"
+size = 26052045
 format = "zip"
 strip_components = 0
 [variants."vulkan".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_VULKAN=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -289,22 +289,22 @@ notes = "ROCm/HIP 10.0 build; needs the ROCm runtime on the host."
 [[variants."rocm".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-rocm-10.0-x64.tar.gz"
-sha256 = "671789ff8e1543ea791fa972ea455ae394a91a9536f5367ddd53aaec15372321"
-size = 251576826
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-rocm-10.0-x64.tar.gz"
+sha256 = "b38532264cf38b2e8064d250e1110c07b9b4299d675148b23234e5ef32ef1ce8"
+size = 271144622
 format = "tar.gz"
 strip_components = 1
 [[variants."rocm".assets]]
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-rocm-10.0-x64.zip"
-sha256 = "3a30ede5261ce7bd35ca901110159e1917c53b6e9e11ec5d53ab0cb5c6b543f0"
-size = 264909801
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-rocm-10.0-x64.zip"
+sha256 = "ccc0c39f87ca1bb7ab2d17b930f42b9311c4198c828e2994f23d609d1c123457"
+size = 280412960
 format = "zip"
 strip_components = 0
 [variants."rocm".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON", "-DCMAKE_INSTALL_RPATH=$ORIGIN", "-DGGML_HIP=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -316,14 +316,14 @@ notes = "The macOS arm64 archive has Metal built in; same archive as the cpu var
 [[variants."metal".assets]]
 os = "macos"
 arch = "aarch64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-macos-arm64.tar.gz"
-sha256 = "7663cc0b4c23e5659a9cf129f8af085bc042faccc36ef39aee8e57c7ef49d0b1"
-size = 16465031
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-macos-arm64.tar.gz"
+sha256 = "a654e6020f85d71274f1cf29460caec6537db31decc95a1a9e2f91ce05e648d7"
+size = 16923428
 format = "tar.gz"
 strip_components = 1
 [variants."metal".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]
@@ -335,22 +335,22 @@ notes = "Intel oneAPI SYCL (fp16 build); needs the oneAPI runtime. Never picked 
 [[variants."sycl".assets]]
 os = "linux"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-ubuntu-sycl-fp16-x64.tar.gz"
-sha256 = "d3e69ef1baf6ee0ced4f4b20e84e0930f3dd2f960b3d4df2d5d6c27da44c0ed8"
-size = 65028973
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-sycl-fp16-x64.tar.gz"
+sha256 = "b31a40dbddc491afda2475dc78ee662ad9292a2f805b1169d153d59779e31e47"
+size = 67100417
 format = "tar.gz"
 strip_components = 1
 [[variants."sycl".assets]]
 os = "windows"
 arch = "x86_64"
-url = "https://github.com/ggml-org/llama.cpp/releases/download/b11970/llama-b11970-bin-win-sycl-x64.zip"
-sha256 = "45772672d2dc29298e18d445abeaf59fb20eb3c5ac5f2567a39b6ed4c8143466"
-size = 155326652
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-sycl-x64.zip"
+sha256 = "4825a452730ea8cc2fbf311b350ae0164ff3cae45cc003f0bd991141699a6b6b"
+size = 172318735
 format = "zip"
 strip_components = 0
 [variants."sycl".source]
 git = "https://github.com/ggml-org/llama.cpp.git"
-rev = "b11970"
+rev = "b12387"
 cmake_flags = ["-DBUILD_SHARED_LIBS=ON", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DGGML_SYCL=ON"]
 targets = ["llama-server"]
 tools = ["git", "cmake", "ninja"]

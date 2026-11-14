@@ -14,9 +14,9 @@ use alkahest_client::admin::ModelSettingsDoc;
 use serde_json::{Map, Value};
 
 use crate::model_settings::{
-    CONTEXT_STOPS, Debounce, ENGINES, ESTIMATE_DEBOUNCE, EstimateTone, EstimateView, FieldDisplay,
+    CONTEXT_STOPS, Debounce, ESTIMATE_DEBOUNCE, EstimateTone, EstimateView, FieldDisplay,
     KEEP_ALIVE_PRESETS, KV_TYPES, Origin, SettingsForm, context_position, context_stop_label,
-    default_parameters_line,
+    default_parameters_line, engine_choices,
 };
 use crate::ops::{self, ModelOp};
 use crate::present::{format_tag, group_digits, is_read_only, kind_of};
@@ -99,6 +99,8 @@ pub struct ModelSettingsView {
     template: ModelTemplate,
     custom_template: bool,
     inputs: Vec<(&'static str, Entity<InputState>)>,
+    /// Engine chips: built-ins plus installed `<id>@<version>` builds.
+    engine_options: Vec<String>,
     template_input: Entity<TextareaState>,
     estimate: EstimateState,
     debounce: Debounce,
@@ -167,6 +169,7 @@ impl ModelSettingsView {
             template: ModelTemplate::default(),
             custom_template: false,
             inputs,
+            engine_options: engine_choices(&[]),
             template_input,
             estimate: EstimateState::Idle,
             debounce: Debounce::default(),
@@ -199,11 +202,23 @@ impl ModelSettingsView {
         let call = tokio_bridge::spawn(cx, async move {
             tokio::join!(client.model_settings(&name), client.model(&name))
         });
+        let listing_client = self.client.clone();
+        let listing = tokio_bridge::spawn(cx, async move { listing_client.engines().await });
         cx.spawn_in(window, async move |this, cx| {
             let Ok((doc, detail)) = call.await else {
                 return;
             };
+            let installed: Vec<(String, String)> = match listing.await {
+                Ok(Ok(l)) => l
+                    .engines
+                    .into_iter()
+                    .filter(|e| e.installed)
+                    .map(|e| (e.id, e.version))
+                    .collect(),
+                _ => Vec::new(),
+            };
             let _ = this.update_in(cx, |view, window, cx| {
+                view.engine_options = engine_choices(&installed);
                 if let Ok(d) = detail {
                     view.template = ModelTemplate {
                         text: d
@@ -700,7 +715,7 @@ impl ModelSettingsView {
     fn chips(
         &self,
         key: &'static str,
-        options: &[(&'static str, Value)],
+        options: &[(String, Value)],
         auto_label: &'static str,
         p: &Palette,
         cx: &mut Context<Self>,
@@ -723,7 +738,7 @@ impl ModelSettingsView {
             row = row.child(
                 choice_chip(
                     SharedString::from(format!("{key}-{i}")),
-                    *label,
+                    label.clone(),
                     on,
                     true,
                     p,
@@ -954,17 +969,18 @@ impl ModelSettingsView {
     }
 
     fn runtime_card(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let engines: Vec<(&'static str, Value)> = ENGINES
+        let engines: Vec<(String, Value)> = self
+            .engine_options
             .iter()
-            .map(|e| (*e, Value::String((*e).to_string())))
+            .map(|e| (e.clone(), Value::String(e.clone())))
             .collect();
-        let keep: Vec<(&'static str, Value)> = KEEP_ALIVE_PRESETS
+        let keep: Vec<(String, Value)> = KEEP_ALIVE_PRESETS
             .iter()
-            .map(|(l, v)| (*l, Value::String((*v).to_string())))
+            .map(|(l, v)| ((*l).to_string(), Value::String((*v).to_string())))
             .collect();
-        let kv: Vec<(&'static str, Value)> = KV_TYPES
+        let kv: Vec<(String, Value)> = KV_TYPES
             .iter()
-            .map(|t| (*t, Value::String((*t).to_string())))
+            .map(|t| ((*t).to_string(), Value::String((*t).to_string())))
             .collect();
         card(p)
             .gap(px(space::S4))

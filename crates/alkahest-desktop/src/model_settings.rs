@@ -43,8 +43,37 @@ pub const MAX_CONTEXT: u64 = 1_048_576;
 /// (The three types the server can estimate; llama.cpp accepts more, settable as extra args.)
 pub const KV_TYPES: [&str; 3] = ["f16", "q8_0", "q4_0"];
 
-/// Engines a model may be pinned to (empty = automatic).
+/// Built-in engines a model may be pinned to (empty = automatic). Installed builds are offered
+/// on top of these as `<id>@<version>` (see [`engine_choices`]).
 pub const ENGINES: [&str; 3] = ["llama-cpp", "prism-llama-cpp", "vllm"];
+
+/// The engine chips of the model editor: the built-in engines, then one `<id>@<version>` entry
+/// for every installed build in `installed` (`(id, version)` pairs, any order, duplicates
+/// collapse), so a model can be pinned to a specific installed version or fork.
+pub fn engine_choices(installed: &[(String, String)]) -> Vec<String> {
+    let mut out: Vec<String> = ENGINES.iter().map(|e| (*e).to_string()).collect();
+    let mut pinned: Vec<String> = installed
+        .iter()
+        .map(|(id, version)| format!("{id}@{version}"))
+        .collect();
+    pinned.sort();
+    pinned.dedup();
+    out.extend(pinned);
+    out
+}
+
+/// Whether `s` is an engine setting: `<id>` or `<id>@<version>` (the server resolves the name).
+fn is_engine_setting(s: &str) -> bool {
+    let word = |w: &str| {
+        w.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && w.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
+    match s.split_once('@') {
+        Some((id, version)) => word(id) && word(version),
+        None => word(s),
+    }
+}
 
 /// Keep-alive presets (Ollama duration syntax): label, value.
 pub const KEEP_ALIVE_PRESETS: [(&str, &str); 5] = [
@@ -117,6 +146,8 @@ pub enum FieldKind {
     Toggle,
     /// One of a fixed list.
     Choice(&'static [&'static str]),
+    /// An engine id, optionally pinned to an installed version (`llama-cpp@b12387`).
+    Engine,
     /// Ollama duration (`5m`, `1h30m`, `0`, `-1`).
     Duration,
     /// Free text (template).
@@ -141,7 +172,7 @@ pub const FIELDS: [FieldSpec; 19] = [
     FieldSpec {
         key: "engine",
         label: "Engine",
-        kind: FieldKind::Choice(&ENGINES),
+        kind: FieldKind::Engine,
     },
     FieldSpec {
         key: "keep_alive",
@@ -379,6 +410,15 @@ pub fn parse_field(spec: &FieldSpec, text: &str) -> Result<Option<Value>, String
                 return Err(format!("{}: one of {}", spec.label, options.join(", ")));
             }
             Value::String(lower)
+        }
+        FieldKind::Engine => {
+            if !is_engine_setting(t) {
+                return Err(format!(
+                    "{}: `<engine>` or `<engine>@<version>`",
+                    spec.label
+                ));
+            }
+            Value::String(t.to_string())
         }
         FieldKind::Duration => Value::String(parse_duration(t)?),
         // The template keeps its exact text, whitespace included.
@@ -1311,6 +1351,33 @@ mod tests {
             f.launch_line(None)
                 .starts_with("vllm serve <model> --max-model-len 32768")
         );
+    }
+
+    #[test]
+    fn engine_choices_offer_installed_versions() {
+        let installed = vec![
+            ("llama-cpp".to_string(), "b12387".to_string()),
+            ("llama-cpp".to_string(), "b11970".to_string()),
+            ("llama-cpp".to_string(), "b12387".to_string()),
+            (
+                "llama-cpp-turboquant".to_string(),
+                "b10298-2.0.0".to_string(),
+            ),
+        ];
+        let c = engine_choices(&installed);
+        assert_eq!(&c[..3], ["llama-cpp", "prism-llama-cpp", "vllm"]);
+        assert_eq!(
+            &c[3..],
+            [
+                "llama-cpp-turboquant@b10298-2.0.0",
+                "llama-cpp@b11970",
+                "llama-cpp@b12387"
+            ]
+        );
+        assert!(is_engine_setting("llama-cpp@b12387"));
+        assert!(is_engine_setting("vllm"));
+        assert!(!is_engine_setting("llama-cpp@"));
+        assert!(!is_engine_setting("a b"));
     }
 
     #[test]

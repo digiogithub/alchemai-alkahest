@@ -1,0 +1,127 @@
+# Model entry (ALK-SP-0011.R7): Qwen3.8 27B in Unsloth Dynamic (UD) quantizations. Pulled as
+# `alkahest/unsloth/qwen3.8-27b[:tag]` (first variant = default tag). Files come from the Hugging Face
+# repository unsloth/Qwen3.8-27B-GGUF (Apache-2.0) pinned at the commit in the URLs; sha256 and size are
+# the LFS values reported by the Hugging Face API. UD quants are ordinary GGUF files with per-tensor mixed
+# quantization types, so mainline llama.cpp reads them; Qwen3.8 needs a recent build (the catalog pin).
+# Every variant carries the F16 vision projector. Sampling values are the model card's thinking-mode
+# defaults; turn thinking off per request with `chat_template_kwargs: {enable_thinking: false}`.
+# The chat template is the one embedded in the GGUF.
+name = "unsloth/qwen3.8-27b"
+description = "Qwen3.8 27B (Unsloth GGUF): vision-language model with thinking, 262K context; Unsloth Dynamic (UD) quants."
+license = "apache-2.0"
+homepage = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF"
+tags = ["chat", "vision", "thinking", "agent", "unsloth", "dynamic-quant"]
+
+[[variants]]
+tag = "ud-q4_k_xl"
+format = "gguf"
+quant = "UD-Q4_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q4_K_XL.gguf"
+sha256 = "2a5f3565f39cf885103da591182c1266da64745737b42b452fd3e675369f1211"
+size = 17659407264
+filename = "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
+
+[[variants]]
+tag = "ud-q3_k_xl"
+format = "gguf"
+quant = "UD-Q3_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q3_K_XL.gguf"
+sha256 = "7b20f0679da6f5c6ec7971e241630f44fe1e123e5c99bfea90c433268b355723"
+size = 13146393504
+filename = "Qwen3.8-27B-UD-Q3_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
+
+[[variants]]
+tag = "ud-q2_k_xl"
+format = "gguf"
+quant = "UD-Q2_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q2_K_XL.gguf"
+sha256 = "18f1187f38e7994b05c08cb45c674b90b7f17523687c83a4614fe493f7ea739d"
+size = 9948666784
+filename = "Qwen3.8-27B-UD-Q2_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
+
+[[variants]]
+tag = "ud-q5_k_xl"
+format = "gguf"
+quant = "UD-Q5_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q5_K_XL.gguf"
+sha256 = "a9c4a1d9f7298dfb00c95dd83241530bc07b141ee01ec6962cd31b39d746837c"
+size = 20976962464
+filename = "Qwen3.8-27B-UD-Q5_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
+
+[[variants]]
+tag = "ud-q6_k_xl"
+format = "gguf"
+quant = "UD-Q6_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q6_K_XL.gguf"
+sha256 = "701d8fa9ed214ab21bfc130cd2a7df19ca89bbef7713e2dfb19f3c63696aa917"
+size = 25299061664
+filename = "Qwen3.8-27B-UD-Q6_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
+
+[[variants]]
+tag = "ud-q8_k_xl"
+format = "gguf"
+quant = "UD-Q8_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/Qwen3.8-27B-UD-Q8_K_XL.gguf"
+sha256 = "af36ecb6b5db1407953345b746c14ac93f0657dda413910b4348683a2d990377"
+size = 31457991680
+filename = "Qwen3.8-27B-UD-Q8_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4af51b3542f775b0a8e4b310bfb3f17e01c306c9/mmproj-F16.gguf"
+sha256 = "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e"
+size = 927607488
+filename = "mmproj-F16.gguf"
