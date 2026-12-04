@@ -35,18 +35,75 @@ Design background: [[research/strata-engine-protocol-and-bridge-design]].
   protocol, which is enough for the P0 comparison.
 - `--selfcheck [--verify-hash]` checks a model file.
 
-## Pending: benchmark (needs the weights)
+## Benchmark (2026-12-04)
 
-The go/no-go threshold is that Strata beats llama.cpp b12995 with `moe_cache` by more than
-1.5x tokens per second on this card (ADR 0009).
+- **Hardware:** RTX 4000 SFF Ada (20 GiB, sm_89), 24 cores, 93 GiB RAM.
+- **Model:** `Inkling-2-Mini-UD-Q4_K_XL.gguf` (17.6 GB), the same file for both engines.
+- **Workload:**
+  - Prompt: 1,988 tokens.
+  - Generation: 256 tokens.
+  - Single slot, temperature 0.
+  - llama.cpp: 8k context, the second of two runs.
+  - Strata: `--bench` (its K/V is fp8, chosen automatically).
+- **Tools:** the llama.cpp runs used the scratch harness `bench_llama.py`, which starts
+  llama-server and reads `/completion` timings. The Strata runs used `strata-inkling --bench`.
 
-- Both engines run on the same file, `Inkling-2-Mini-UD-Q4_K_XL.gguf` (17.6 GB, pull
-  `alkahest/unsloth/inkling-2-mini`). The download waits on the product owner's answer to the
-  large-download question.
-- Runs:
-  - `strata-inkling --bench --native <gguf> --prompt-len 2048 --gen 256`, auto expert
-    placement;
-  - llama-server with `-m <gguf> --cpu-moe --moe-cache-mib <N>` at N = 8192 and 12288, and
-    with `--n-cpu-moe` only (no cache) as the baseline;
-  - the same prompt through `/completion`, recording prompt and generation tokens per second;
-  - each with and without the DSpark drafter.
+### The model fits in VRAM
+
+| Engine / flags | prompt t/s | generate t/s | VRAM |
+|---|---|---|---|
+| llama.cpp `-ngl 999` | 932 | 42.9 | 17.3 GB |
+| llama.cpp `-ngl 999` + DSpark drafter | 928 | **50.1** (147/322 drafts accepted) | 18.7 GB |
+| llama.cpp `-ngl 999` + pi LoRA | 904 | 40.2 | 17.3 GB |
+| llama.cpp `-ngl 999 -c 32768` | 923 | 42.8 | 18.1 GB |
+| Strata, auto placement (all experts on the GPU) | **1,098** | 36.0 | ~19.8 GB (246 MiB free) |
+
+### VRAM-limited (experts partly in host RAM)
+
+| Engine / flags | prompt t/s | generate t/s | VRAM |
+|---|---|---|---|
+| llama.cpp `-ngl 23` (Alkahest's plan at `num_ctx` 65536) | 203 | 4.9 | 9.4 GB |
+| llama.cpp `--cpu-moe` (no cache) | 265 | 9.3 | 8.8 GB |
+| llama.cpp `--cpu-moe --moe-cache-mib 4096` | 261 | 12.9 | 12.9 GB |
+| llama.cpp `--cpu-moe --moe-cache-mib 8192` | 254 | 19.2 | 17.0 GB |
+| llama.cpp `… 8192 --moe-cache-cpu-share 0.25` | 255 | 20.5 | 17.0 GB |
+| llama.cpp `… 10240` | 226 | 22.5 | 19.0 GB |
+| llama.cpp `… 7168` + DSpark | 244 | 16.5 | 17.4 GB |
+| llama.cpp `… 12288` | out of memory | | |
+| Strata `--vram-experts-gb 8` (1,784 of 3,072 experts on the GPU) | **1,142** | **33.5** | |
+| Strata `--vram-experts-gb 4` (892 on the GPU) | **1,052** | **28.8** | |
+
+### Verdict against the ADR 0009 threshold (more than 1.5x)
+
+- **When the model fits:** llama.cpp is faster at generation (42.9, or 50.1 with DSpark,
+  against 36.0). Strata is 1.18x faster at prompt processing. The threshold is not met, and
+  Strata is not worth running in this case.
+- **When VRAM is limited:** at about the same expert budget, Strata generates 1.7x faster
+  at 8 GB (33.5 against 19.2) and 2.2x faster at 4 GB (28.8 against 12.9). It processes
+  prompts 4 to 4.5x faster, because llama.cpp's expert cache does not help prefill. The
+  threshold is met.
+- **Conclusion:** stage 2 is worth doing for models that do not fit in VRAM, which is the
+  case the product owner cares about (large MoE models on small GPUs). The engine choice
+  should prefer Strata only when the model does not fit on the GPU. When it fits,
+  llama.cpp with the drafter wins.
+
+### Defects found by the end-to-end run, filed in the inbox
+
+1. The scheduler planned `-ngl 23` for `num_ctx` 65536, although the whole model fits at
+   32k (18.1 GB) and probably at 64k. The plan then left no room for the DSpark drafter's
+   compute buffers (`cudaMalloc` of 788 MiB failed), so the load failed. The estimator
+   overestimates Inkling's K/V (looped layers, sliding window) and does not reserve the
+   drafter's compute buffers.
+2. Inkling's capabilities do not include `thinking`, although its template has
+   `reasoning_effort`.
+
+### End-to-end pieces confirmed
+
+- `alkahest pull alkahest/harness-hub/inkling-2-mini-pi-adapted:ud-q4_k_xl` fetched the
+  base, the LoRA, the projector and the drafter: 18.8 GB, sha256 verified.
+- The launch line carried `--lora`, `-md … --spec-type draft-dspark -ngld 999` and
+  `--mmproj`, as designed.
+- `vllm-nightly` installs (8.7 GB venv). `vllm --version` reports
+  0.34.0rc1.dev1141+gb976fff86, and the `inkling` tool and reasoning parsers and
+  `--enable-lora` / `--lora-modules` / `--max-lora-rank` are present. Running Inkling on
+  vLLM needs the BF16 safetensors (about 52 GB), which do not fit this 20 GiB GPU.
