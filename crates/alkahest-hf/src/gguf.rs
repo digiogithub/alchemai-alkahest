@@ -1,4 +1,6 @@
-//! Choosing GGUF files in a repository: quant detection, shard grouping, `mmproj` detection.
+//! Choosing GGUF files in a repository: quant detection, shard grouping, `mmproj` detection,
+//! and the companions that are not models of their own: speculative drafters
+//! (`dspark-*.gguf`, ALK-US-0151) and LoRA adapters (`*-lora-*.gguf`, ALK-US-0152).
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -52,6 +54,66 @@ pub fn is_mmproj(path: &str) -> bool {
         .contains("mmproj")
 }
 
+/// File-name prefixes of speculative-decoding drafters published next to their target model
+/// (Unsloth's `dspark-<Model>-Q8_0.gguf`, DFlash and EAGLE-3 heads).
+const DRAFTER_PREFIXES: &[&str] = &["dspark-", "dflash-", "dflash2-", "eagle3-", "draft-"];
+
+#[allow(clippy::expect_used)] // constant pattern, covered by tests
+static LORA_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:^|[-_.])lora(?:[-_.]|$)").expect("lora regex is valid"));
+
+fn base_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase()
+}
+
+/// Whether the file is a speculative-decoding drafter for the repository's model rather than
+/// a model variant (`dspark-Inkling-2-Mini-Q8_0.gguf`, `x-draft.gguf`).
+pub fn is_drafter(path: &str) -> bool {
+    let name = base_name(path);
+    DRAFTER_PREFIXES.iter().any(|p| name.starts_with(p))
+        || name.ends_with("-draft.gguf")
+        || name.contains("-draft-")
+}
+
+/// Whether the file is a LoRA adapter (`Model-lora-F16.gguf`, `lora_x.gguf`): it needs a base
+/// model and is never a variant of its own.
+pub fn is_lora(path: &str) -> bool {
+    LORA_RE.is_match(&base_name(path))
+}
+
+/// The drafter GGUFs of a repository.
+pub fn drafter_files(files: &[RepoFile]) -> Vec<RepoFile> {
+    files
+        .iter()
+        .filter(|f| f.path.to_ascii_lowercase().ends_with(".gguf") && is_drafter(&f.path))
+        .cloned()
+        .collect()
+}
+
+/// The LoRA adapter GGUFs of a repository.
+pub fn lora_files(files: &[RepoFile]) -> Vec<RepoFile> {
+    files
+        .iter()
+        .filter(|f| f.path.to_ascii_lowercase().ends_with(".gguf") && is_lora(&f.path))
+        .cloned()
+        .collect()
+}
+
+/// Picks the drafter to ship with a model: files at the repository root before files in
+/// folders (Unsloth keeps superseded formats in `*_Old` and `*_Support` folders), names
+/// without `old`, then `Q8_0`, then the smallest.
+pub fn pick_drafter(drafters: &[RepoFile]) -> Option<&RepoFile> {
+    drafters.iter().min_by_key(|f| {
+        let lower = f.path.to_ascii_lowercase();
+        (
+            lower.contains('/'),
+            lower.contains("old"),
+            detect_quant(&f.path).as_deref() != Some("Q8_0"),
+            f.size.unwrap_or(u64::MAX),
+        )
+    })
+}
+
 /// A loadable model: one GGUF file or all shards of a split model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GgufVariant {
@@ -73,12 +135,16 @@ impl GgufVariant {
     }
 }
 
-/// Groups the GGUF files of a repository into variants, excluding `mmproj` files. Sorted by
-/// path so results are stable.
+/// Groups the GGUF files of a repository into variants, excluding projectors, drafters and
+/// LoRA adapters. Sorted by path so results are stable.
 pub fn gguf_variants(files: &[RepoFile]) -> Vec<GgufVariant> {
     let mut groups: BTreeMap<String, Vec<(u32, &RepoFile)>> = BTreeMap::new();
     for f in files {
-        if !f.path.to_ascii_lowercase().ends_with(".gguf") || is_mmproj(&f.path) {
+        if !f.path.to_ascii_lowercase().ends_with(".gguf")
+            || is_mmproj(&f.path)
+            || is_drafter(&f.path)
+            || is_lora(&f.path)
+        {
             continue;
         }
         match SHARD_RE.captures(&f.path) {
@@ -187,6 +253,41 @@ mod tests {
         let mm = mmproj_files(&files);
         assert_eq!(mm.len(), 1);
         assert_eq!(pick_mmproj(&mm).unwrap().path, "mmproj-model-f16.gguf");
+    }
+
+    #[test]
+    fn drafters_and_loras_are_companions_not_variants() {
+        let files = vec![
+            file("Inkling-2-Mini-UD-Q4_K_XL.gguf", 17),
+            file("Inkling-2-Mini-Q8_0.gguf", 27),
+            file("dspark-Inkling-2-Mini-Q8_0.gguf", 5),
+            file("Old/dspark-Inkling-2-Mini-Q8_0.gguf", 4),
+            file("dspark-Inkling-2-Mini-Q8_0_Old.gguf", 4),
+            file("Inkling-2-Mini-pi-adapted-lora-F16.gguf", 1),
+            file("Flora-7B-Q4_K_M.gguf", 4),
+        ];
+        let v: Vec<_> = gguf_variants(&files)
+            .into_iter()
+            .map(|v| v.primary().path.clone())
+            .collect();
+        assert_eq!(
+            v,
+            [
+                "Flora-7B-Q4_K_M.gguf",
+                "Inkling-2-Mini-Q8_0.gguf",
+                "Inkling-2-Mini-UD-Q4_K_XL.gguf"
+            ]
+        );
+        let d = drafter_files(&files);
+        assert_eq!(d.len(), 3);
+        assert_eq!(
+            pick_drafter(&d).unwrap().path,
+            "dspark-Inkling-2-Mini-Q8_0.gguf"
+        );
+        let l = lora_files(&files);
+        assert_eq!(l.len(), 1);
+        assert!(is_lora("adapter_LoRA.gguf"));
+        assert!(!is_lora("Flora-7B-Q4_K_M.gguf"));
     }
 
     #[test]

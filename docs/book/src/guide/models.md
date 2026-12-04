@@ -91,7 +91,9 @@ What a path may be:
 - A **`Modelfile`** inside the folder is honoured: `TEMPLATE`, `PARAMETER`, `SYSTEM`,
   `LICENSE`, and a `FROM ./file.gguf` that picks a file of the folder. With `create -f`,
   `FROM ./file.gguf` and `FROM ./folder` are relative to the Modelfile, and `FROM <model>`
-  builds on an existing model. `ADAPTER` is refused: no engine applies LoRA adapters yet.
+  builds on an existing model. `ADAPTER ./lora.gguf` (relative to the Modelfile) adds a GGUF
+  LoRA adapter, which is always copied into the store; see
+  [LoRA adapters and drafters](#lora-adapters-and-speculative-drafters).
 
 The files are **copied** into Alkahest's store by default, hashed on the way (the blob digests
 are the sha256 of your files), with a progress bar per file. With `--link` nothing is copied:
@@ -178,3 +180,37 @@ alkahest config model llama3.2:3b unset extra_args
 Flags Alkahest manages (`--host`, `--port`, `-m`, `--model`, `--api-key`, `--api-key-file`,
 also as `--flag=value`) are refused. `alkahest show <model>` prints the engine setting and the
 extra arguments.
+
+## LoRA adapters and speculative drafters
+
+A model can carry **LoRA adapters** (GGUF files with `general.type = adapter`) and a
+**drafter** (a small model that proposes tokens the main model verifies, which makes generation
+faster at the same output). The llama.cpp engines apply both when the model loads; nothing else
+needs configuring.
+
+- Catalog entries pair them for you: `alkahest pull alkahest/harness-hub/inkling-2-mini-pi-adapted`
+  brings the base model, the LoRA, the vision projector and the DSpark drafter. A base already
+  in the store is not downloaded again.
+- With your own adapter, write a Modelfile and `alkahest create` it:
+
+  ```text
+  FROM hf.co/unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL
+  ADAPTER ./Inkling-2-Mini-pi-adapted-lora-F16.gguf
+  ```
+
+  `ollama create` works too: the Ollama CLI uploads the adapter and Alkahest stores it.
+  An `ADAPTER` that is not a GGUF LoRA is refused.
+- `pull hf.co/...` picks up a drafter published next to the model (`dspark-*.gguf`) and never
+  mistakes it or a `*-lora-*.gguf` file for a model variant. A repository that only holds
+  adapters is refused with the Modelfile recipe above.
+
+Per-model settings switch them:
+
+| Setting | Values | Effect |
+|---|---|---|
+| `lora_scale` (alias `adapter_scale`) | `0` to `4`, default `1` | strength of every adapter; `0` loads the model without them |
+| `draft` (alias `speculative`) | `on`/`off`, default on when the model has a drafter | use the drafter |
+| `draft_max` (alias `draft_num_predict`) | `1` to `16` | most tokens the drafter proposes per step |
+
+The drafter type is read from its GGUF header (DSpark, DFlash, DFlash 2, EAGLE-3, or a plain
+small model). Adapters and the drafter count towards the memory a model needs before loading.

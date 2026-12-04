@@ -55,6 +55,9 @@ pub struct CreateLayers {
     /// replaces the base's layer of the same component. With components, the weights blob is
     /// the bare diffusion model and may be safetensors as well as GGUF.
     pub components: Vec<(DiffusionComponent, Digest)>,
+    /// LoRA adapter blobs (`ADAPTER`, ALK-US-0152), GGUF files with `general.type = adapter`
+    /// already in the store. Non-empty replaces every adapter of the base.
+    pub adapters: Vec<Digest>,
 }
 
 /// What [`AlkahestStore::create_model`] wrote.
@@ -109,6 +112,7 @@ impl AlkahestStore {
                     LayerKind::Params => layers.parameters.is_some(),
                     LayerKind::License => layers.license.is_some(),
                     LayerKind::AlkahestSource => true,
+                    LayerKind::Adapter => !layers.adapters.is_empty(),
                     LayerKind::Other(mt) => DiffusionComponent::from_media_type(mt)
                         .is_some_and(|c| layers.components.iter().any(|(n, _)| *n == c)),
                     _ => false,
@@ -133,6 +137,7 @@ impl AlkahestStore {
                 .ok_or(StoreError::MissingBlob(*digest))?;
             kept.push(Descriptor::new(component.media_type(), *digest, size));
         }
+        self.push_adapter_layers(layers, &mut kept)?;
         let mut layers_written = self.push_text_layers(layers, &mut kept)?;
         kept.push(
             self.put_json_blob(
@@ -229,6 +234,42 @@ impl AlkahestStore {
         };
         let config = self.put_json_blob(media_type::CONFIG, &config)?;
         Ok((config, Descriptor::new(media_type::MODEL, *digest, size)))
+    }
+}
+
+impl AlkahestStore {
+    /// Appends the adapter layers of `layers` to `out`, checking each blob.
+    pub(crate) fn push_adapter_layers(
+        &self,
+        layers: &CreateLayers,
+        out: &mut Vec<Descriptor>,
+    ) -> Result<()> {
+        for digest in &layers.adapters {
+            out.push(self.adapter_layer(digest)?);
+        }
+        Ok(())
+    }
+
+    /// Adapter layer of a LoRA blob in this store. Refuses anything that is not a GGUF LoRA
+    /// (`general.type = adapter`), so a mistaken `ADAPTER` never reaches llama-server as
+    /// `--lora` and fails there at load time.
+    fn adapter_layer(&self, digest: &Digest) -> Result<Descriptor> {
+        let size = self
+            .blob_size(digest)?
+            .ok_or(StoreError::MissingBlob(*digest))?;
+        let invalid = |reason: String| StoreError::InvalidManifest {
+            what: digest.to_string(),
+            reason,
+        };
+        let gguf = alkahest_gguf::Gguf::read_file(self.blob_path(digest))
+            .map_err(|e| invalid(format!("the adapter is not a GGUF file: {e}")))?;
+        match gguf.get_str("general.type") {
+            Some("adapter") => Ok(Descriptor::new(media_type::ADAPTER, *digest, size)),
+            other => Err(invalid(format!(
+                "the GGUF is not a LoRA adapter (general.type = {})",
+                other.unwrap_or("unset")
+            ))),
+        }
     }
 }
 

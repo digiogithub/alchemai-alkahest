@@ -3,8 +3,8 @@
 **Is it a drop-in replacement for Ollama?**
 For clients, mostly yes: the Ollama native API, the `ollama` CLI verbs and the Ollama store are
 supported, and the default port is 11435 so both can run at once. `ollama create` works for a
-Modelfile subset (`FROM` a model or a GGUF file, `PARAMETER`, `TEMPLATE`, `SYSTEM`, `LICENSE`);
-adapters, seed messages and quantisation are not supported. Models can also be built by copying
+Modelfile subset (`FROM` a model or a GGUF file, `PARAMETER`, `TEMPLATE`, `SYSTEM`, `LICENSE`,
+`ADAPTER` with a GGUF LoRA); seed messages and quantisation are not supported. Models can also be built by copying
 and configuring them (`alkahest cp`, `alkahest config model`).
 
 **Does it send data anywhere?**

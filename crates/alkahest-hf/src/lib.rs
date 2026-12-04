@@ -37,8 +37,8 @@ pub use card::ModelCard;
 pub use client::{DEFAULT_REVISION, HfClient};
 pub use error::{HfError, Result, TOKEN_HINT};
 pub use gguf::{
-    DEFAULT_QUANT_PREFERENCE, GgufVariant, detect_quant, gguf_variants, is_mmproj, mmproj_files,
-    pick_mmproj, pick_variant,
+    DEFAULT_QUANT_PREFERENCE, GgufVariant, detect_quant, drafter_files, gguf_variants, is_drafter,
+    is_lora, is_mmproj, lora_files, mmproj_files, pick_drafter, pick_mmproj, pick_variant,
 };
 pub use recommended::{ParamSource, RecommendedParams, SamplingParams};
 pub use token::{

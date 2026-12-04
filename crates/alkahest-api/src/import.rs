@@ -13,8 +13,9 @@
 //! * a Modelfile (`alkahest create <name> -f Modelfile`, or a `Modelfile` inside the imported
 //!   folder): `FROM ./file.gguf` or `FROM ./folder` resolved against the Modelfile's folder,
 //!   or `FROM <model>` for a plain create from an existing model; `TEMPLATE`, `PARAMETER`,
-//!   `SYSTEM` and `LICENSE` become layers. `ADAPTER` is refused: no engine applies LoRA
-//!   adapters yet.
+//!   `SYSTEM` and `LICENSE` become layers; `ADAPTER ./lora.gguf` (a path resolved like `FROM`,
+//!   or a blob digest) adds a GGUF LoRA adapter (ALK-US-0152). Adapters are always copied
+//!   into the store, whatever the import mode: they are small and have no link record.
 //!
 //! Files are copied by default or linked with [`ImportMode::Link`]; see
 //! [`alkahest_store::import`]. Sources are only ever read, and nothing is written under the
@@ -185,6 +186,8 @@ enum Plan {
 struct Resolved {
     plan: Plan,
     layers: CreateLayers,
+    /// `ADAPTER` files to copy into the store; their digests join `layers.adapters`.
+    adapter_files: Vec<PathBuf>,
     default_name: Option<String>,
     reference: String,
 }
@@ -221,8 +224,12 @@ pub fn import_model(
     })?;
 
     if let Plan::FromModel(from) = &resolved.plan {
-        let (stored, report) =
-            catalog.create(&name.to_string(), Some(from), None, &resolved.layers)?;
+        let store = catalog.alkahest();
+        // Held until the manifest is written, so GC cannot collect the adapter blobs.
+        let _lock = store.lock_shared()?;
+        let mut layers = resolved.layers.clone();
+        import_adapters(catalog, &resolved.adapter_files, &mut layers, cancel)?;
+        let (stored, report) = catalog.create(&name.to_string(), Some(from), None, &layers)?;
         emit(ImportEvent::Done);
         return Ok(ImportSummary {
             name: stored.display_short(),
@@ -300,6 +307,8 @@ pub fn import_model(
         return Err(ImportError::Cancelled);
     }
 
+    let mut layers = resolved.layers.clone();
+    import_adapters(catalog, &resolved.adapter_files, &mut layers, cancel)?;
     emit(ImportEvent::Installing);
     let named = |i: usize| (sources[i].0.clone(), blobs[i].clone());
     let (weights, format) = match &resolved.plan {
@@ -326,7 +335,7 @@ pub fn import_model(
         &name,
         &ImportedModel {
             weights,
-            layers: resolved.layers.clone(),
+            layers,
             reference: resolved.reference.clone(),
         },
     )?;
@@ -354,6 +363,33 @@ pub fn import_model(
             .collect(),
         copied,
     })
+}
+
+/// Copies the `ADAPTER` files into the store and appends their digests to `layers`. The
+/// caller holds the shared store lock. Whether each one really is a LoRA GGUF is checked
+/// when the manifest is written.
+fn import_adapters(
+    catalog: &Catalog,
+    files: &[PathBuf],
+    layers: &mut CreateLayers,
+    cancel: &CancellationToken,
+) -> Result<(), ImportError> {
+    let store = catalog.alkahest();
+    for path in files {
+        let mut tick = |_: u64| !cancel.is_cancelled();
+        let blob = store
+            .import_file(path, ImportMode::Copy, false, &mut tick)
+            .map_err(|e| match e {
+                StoreError::Io { ref source, .. }
+                    if source.kind() == std::io::ErrorKind::Interrupted =>
+                {
+                    ImportError::Cancelled
+                }
+                other => ImportError::Store(other),
+            })?;
+        layers.adapters.push(blob.digest);
+    }
+    Ok(())
 }
 
 /// `FromModel` never reaches the file-import half (it returns early); this keeps the match
@@ -486,7 +522,38 @@ fn layers_of(mf: &Modelfile) -> CreateLayers {
         parameters: (!mf.parameters.is_empty()).then(|| parameters_json(&mf.parameters)),
         license: (!mf.license.is_empty()).then(|| mf.license.clone()),
         components: Vec::new(),
+        adapters: Vec::new(),
     }
+}
+
+/// The `ADAPTER` values of a Modelfile: digests go straight to `layers`, everything else is
+/// a path resolved against `dir` (the Modelfile's folder) and must exist.
+fn adapters_of(
+    mf: &Modelfile,
+    dir: &Path,
+    layers: &mut CreateLayers,
+) -> Result<Vec<PathBuf>, ImportError> {
+    let mut files = Vec::new();
+    for a in &mf.adapters {
+        let digest_like = a.strip_prefix('@').unwrap_or(a);
+        if digest_like.starts_with("sha256:") || digest_like.starts_with("sha256-") {
+            let d = digest_like
+                .parse::<alkahest_store::Digest>()
+                .map_err(|e| ImportError::invalid(format!("ADAPTER {a}: {e}")))?;
+            layers.adapters.push(d);
+            continue;
+        }
+        let p = expand_home(a);
+        let p = if p.is_absolute() { p } else { dir.join(p) };
+        if !p.is_file() {
+            return Err(ImportError::invalid(format!(
+                "ADAPTER {a}: {} is not a file",
+                p.display()
+            )));
+        }
+        files.push(p);
+    }
+    Ok(files)
 }
 
 /// Turns a request into a plan: which files, which Modelfile layers, which default name.
@@ -499,6 +566,10 @@ fn resolve(req: &ImportRequest) -> Result<Resolved, ImportError> {
         .as_ref()
         .map(|(mf, _)| layers_of(mf))
         .unwrap_or_default();
+    let mut adapter_files = match &explicit {
+        Some((mf, dir)) => adapters_of(mf, dir, &mut layers)?,
+        None => Vec::new(),
+    };
     let path = match (&req.path, &explicit) {
         (Some(p), _) => expand_home(&p.to_string_lossy()),
         (None, Some((mf, dir))) => {
@@ -512,6 +583,7 @@ fn resolve(req: &ImportRequest) -> Result<Resolved, ImportError> {
                     return Ok(Resolved {
                         plan: Plan::FromModel(from.to_string()),
                         layers,
+                        adapter_files,
                         default_name: None,
                         reference: from.to_string(),
                     });
@@ -539,6 +611,7 @@ fn resolve(req: &ImportRequest) -> Result<Resolved, ImportError> {
         if explicit.is_none() && folder_mf.is_file() {
             let mf = parse_mf(&read_text(&folder_mf)?, &folder_mf)?;
             layers = layers_of(&mf);
+            adapter_files = adapters_of(&mf, &path, &mut layers)?;
             if let Some(from) = mf.from.as_deref() {
                 match local_from(from, &path) {
                     Some(p) => target = p,
@@ -562,6 +635,7 @@ fn resolve(req: &ImportRequest) -> Result<Resolved, ImportError> {
         return Ok(Resolved {
             plan,
             layers,
+            adapter_files,
             default_name,
             reference,
         });
@@ -569,6 +643,7 @@ fn resolve(req: &ImportRequest) -> Result<Resolved, ImportError> {
     Ok(Resolved {
         plan: plan_file(&path)?,
         layers,
+        adapter_files,
         default_name,
         reference,
     })

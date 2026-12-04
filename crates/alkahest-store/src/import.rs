@@ -407,6 +407,7 @@ impl AlkahestStore {
                 (**config).clone()
             }
         };
+        self.push_adapter_layers(&model.layers, &mut layers)?;
         self.push_text_layers(&model.layers, &mut layers)?;
         layers.push(
             self.put_json_blob(

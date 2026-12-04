@@ -12,8 +12,9 @@
 //! or named `vae:`, `clip_l:`, `clip_g:`, `t5xxl:`, `llm:` and stored as their own layers.
 //!
 //! Supported Modelfile subset: `FROM` (a model, or an uploaded GGUF blob), `PARAMETER`,
-//! `TEMPLATE` (stored, never executed: ADR 0001), `SYSTEM`, `LICENSE`. `ADAPTER`, `MESSAGE`,
-//! `REQUIRES`, `RENDERER`, `PARSER`, quantisation and safetensors imports answer 400.
+//! `TEMPLATE` (stored, never executed: ADR 0001), `SYSTEM`, `LICENSE`, `ADAPTER` (a GGUF LoRA
+//! blob, ALK-US-0152: the CLI uploads it and lists it in `adapters`). `MESSAGE`, `REQUIRES`,
+//! `RENDERER`, `PARSER`, quantisation and safetensors imports answer 400.
 
 use std::io::Write;
 use std::str::FromStr;
@@ -159,9 +160,6 @@ async fn create_inner(state: &AppState, body: Bytes) -> Result<Response, HttpErr
             "quantizing is not supported; pull or upload an already quantized GGUF",
         ));
     }
-    if !req.adapters.is_empty() {
-        return Err(HttpError::bad_request("LoRA adapters are not supported"));
-    }
     if !req.messages.is_empty() {
         return Err(HttpError::bad_request(
             "seed messages (MESSAGE) are not supported",
@@ -251,6 +249,25 @@ impl CreatePlan {
             _ if !mf.license.is_empty() => Some(mf.license),
             _ => None,
         };
+        // Adapters: the structured map wins over the Modelfile's ADAPTER lines, like the
+        // other fields. Both name blobs already uploaded.
+        plan.layers.adapters = if req.adapters.is_empty() {
+            mf.adapters
+                .iter()
+                .map(|a| adapter_digest(a))
+                .collect::<Result<_, _>>()?
+        } else {
+            req.adapters
+                .iter()
+                .map(|(name, d)| {
+                    d.as_str()
+                        .ok_or_else(|| {
+                            HttpError::bad_request(format!("invalid digest for adapter {name}"))
+                        })
+                        .and_then(parse_digest)
+                })
+                .collect::<Result<_, _>>()?
+        };
         Ok(plan)
     }
 
@@ -276,6 +293,20 @@ impl CreatePlan {
         self.from = Some(from.to_string());
         Ok(())
     }
+}
+
+/// An `ADAPTER` value of a Modelfile sent over HTTP: only a blob digest can be read here;
+/// a client-side path is refused with the upload recipe.
+fn adapter_digest(value: &str) -> Result<Digest, HttpError> {
+    let v = value.trim();
+    let digest_like = v.strip_prefix('@').unwrap_or(v);
+    if digest_like.starts_with("sha256:") || digest_like.starts_with("sha256-") {
+        return parse_digest(digest_like);
+    }
+    Err(HttpError::bad_request(format!(
+        "ADAPTER {v}: local files must be uploaded first (POST /api/blobs/sha256:<hex>) and \
+         passed in 'adapters'"
+    )))
 }
 
 /// Diffusion component blobs of a create request.
@@ -348,6 +379,8 @@ pub(crate) struct Modelfile {
     pub(crate) system: Option<String>,
     /// `LICENSE`, one entry per instruction.
     pub(crate) license: Vec<String>,
+    /// `ADAPTER` values in order: blob digests, or (local imports) paths of GGUF LoRAs.
+    pub(crate) adapters: Vec<String>,
 }
 
 /// Parses Modelfile text: one instruction per line (case-insensitive), `#` comments,
@@ -404,7 +437,8 @@ pub(crate) fn parse_modelfile(text: &str) -> Result<Modelfile, HttpError> {
             "TEMPLATE" => mf.template = Some(value),
             "SYSTEM" => mf.system = Some(value),
             "LICENSE" => mf.license.push(value),
-            other @ ("ADAPTER" | "MESSAGE" | "REQUIRES" | "RENDERER" | "PARSER") => {
+            "ADAPTER" => mf.adapters.push(value.trim().to_string()),
+            other @ ("MESSAGE" | "REQUIRES" | "RENDERER" | "PARSER") => {
                 return Err(HttpError::bad_request(format!(
                     "the Modelfile instruction {other} is not supported"
                 )));
@@ -470,7 +504,7 @@ mod tests {
 
     #[test]
     fn modelfile_refuses_unsupported_instructions() {
-        assert!(parse_modelfile("FROM x\nADAPTER ./lora.gguf\n").is_err());
+        assert!(parse_modelfile("FROM x\nMESSAGE user hi\n").is_err());
         assert!(parse_modelfile("FROM x\nBOGUS y\n").is_err());
         assert!(parse_modelfile("FROM x\nSYSTEM \"\"\"never closed\n").is_err());
     }
@@ -519,6 +553,32 @@ mod tests {
         assert_eq!(plan.layers.parameters.unwrap()["top_k"], json!(5));
         let req: CreateRequest =
             serde_json::from_value(json!({"model": "m", "from": "./x.gguf"})).unwrap();
+        assert!(CreatePlan::from_request(&req).is_err());
+    }
+
+    #[test]
+    fn adapters_come_from_the_map_or_the_modelfile() {
+        let a = format!("sha256:{}", "cd".repeat(32));
+        let b = format!("sha256:{}", "ef".repeat(32));
+        let req: CreateRequest = serde_json::from_value(json!({
+            "model": "m", "from": "base", "adapters": {"lora.gguf": a},
+            "modelfile": format!("FROM base\nADAPTER {b}"),
+        }))
+        .unwrap();
+        let plan = CreatePlan::from_request(&req).unwrap();
+        assert_eq!(plan.layers.adapters.len(), 1);
+        assert_eq!(plan.layers.adapters[0].to_string(), a);
+        let req: CreateRequest = serde_json::from_value(json!({
+            "model": "m", "modelfile": format!("FROM base\nADAPTER @{b}"),
+        }))
+        .unwrap();
+        let plan = CreatePlan::from_request(&req).unwrap();
+        assert_eq!(plan.layers.adapters[0].to_string(), b);
+        // A client-side path cannot be read by the server.
+        let req: CreateRequest = serde_json::from_value(json!({
+            "model": "m", "modelfile": "FROM base\nADAPTER ./lora.gguf",
+        }))
+        .unwrap();
         assert!(CreatePlan::from_request(&req).is_err());
     }
 }

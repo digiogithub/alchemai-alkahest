@@ -8,7 +8,9 @@
 //!    mix revisions.
 //! 2. The requested quantisation (or file) is selected; without one, the default preference
 //!    applies (`Q4_K_M` first). All shards of a split model are taken; a `mmproj` projector is
-//!    added when the repository has one (vision).
+//!    added when the repository has one (vision), and a speculative drafter (`dspark-*.gguf`,
+//!    ALK-US-0151) likewise. LoRA adapter files are never picked as models; a repository
+//!    holding only adapters is refused with the `ADAPTER` recipe (ALK-US-0152).
 //! 3. Each file is downloaded with the Hub token (sent to the Hub host only), verified against
 //!    its LFS sha256 and adopted into the store.
 //! 4. An Ollama-compatible manifest is written under `hf.co/<org>/<repo>:<quant>`: one model
@@ -27,8 +29,8 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::{
-    GgufVariant, HfClient, HfError, RepoFile, gguf_variants, mmproj_files, pick_mmproj,
-    pick_variant,
+    GgufVariant, HfClient, HfError, RepoFile, drafter_files, gguf_variants, lora_files,
+    mmproj_files, pick_drafter, pick_mmproj, pick_variant,
 };
 
 /// Media type of the layer holding [`crate::RecommendedParams`] as JSON.
@@ -47,7 +49,7 @@ pub struct HfPullOutcome {
     pub manifest_digest: Digest,
     /// Hub commit the files were taken from.
     pub revision: String,
-    /// Files fetched (model shards first, projector last).
+    /// Files fetched (model shards first, then the projector and the drafter).
     pub files: Vec<String>,
     /// Bytes downloaded by this run (0 when everything was already in the store).
     pub downloaded: u64,
@@ -71,6 +73,18 @@ pub enum HfPullError {
     /// The repository has no GGUF files at all.
     #[error("`{0}` contains no GGUF files (is it a safetensors repository?)")]
     NoGguf(String),
+    /// The repository only holds LoRA adapters, which need a base model.
+    #[error(
+        "`{repo}` only holds LoRA adapters ({adapters}); pull the base model, then create a model \
+         with `FROM <base>` and `ADAPTER <file>` in a Modelfile, or use a catalog entry that \
+         pairs them"
+    )]
+    AdapterOnly {
+        /// Repository id.
+        repo: String,
+        /// The adapter files.
+        adapters: String,
+    },
     /// The requested quantisation or file is not in the repository.
     #[error("`{repo}` has no {wanted}; available: {available}")]
     NotFound {
@@ -115,6 +129,8 @@ pub struct Selection {
     pub variant: GgufVariant,
     /// The multimodal projector, when the repository has one.
     pub projector: Option<RepoFile>,
+    /// The speculative-decoding drafter, when the repository has one.
+    pub draft: Option<RepoFile>,
 }
 
 /// Picks the variant and projector for `selector` from `files`. Pure, so selection rules are
@@ -126,6 +142,17 @@ pub fn select_files(
 ) -> Result<Selection, HfPullError> {
     let variants = gguf_variants(files);
     if variants.is_empty() {
+        let loras = lora_files(files);
+        if !loras.is_empty() {
+            return Err(HfPullError::AdapterOnly {
+                repo: repo.to_string(),
+                adapters: loras
+                    .iter()
+                    .map(|f| f.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            });
+        }
         return Err(HfPullError::NoGguf(repo.to_string()));
     }
     let available = || {
@@ -154,7 +181,13 @@ pub fn select_files(
     .clone();
     let projectors = mmproj_files(files);
     let projector = pick_mmproj(&projectors).cloned();
-    Ok(Selection { variant, projector })
+    let drafters = drafter_files(files);
+    let draft = pick_drafter(&drafters).cloned();
+    Ok(Selection {
+        variant,
+        projector,
+        draft,
+    })
 }
 
 /// The store name for a pull: the requested quant or file, else the quant that was picked, so
@@ -305,6 +338,9 @@ async fn pull_gguf(
         .collect();
     if let Some(p) = &sel.projector {
         wanted.push((p, media_type::PROJECTOR));
+    }
+    if let Some(d) = &sel.draft {
+        wanted.push((d, media_type::DRAFT));
     }
     let mut specs = Vec::with_capacity(wanted.len());
     for (file, _) in &wanted {
@@ -475,6 +511,29 @@ mod tests {
     fn repository_without_gguf_is_rejected() {
         let err = select_files("o/r", &[file("model.safetensors", 1)], None).unwrap_err();
         assert!(matches!(err, HfPullError::NoGguf(_)));
+    }
+
+    #[test]
+    fn q8_0_is_the_model_and_the_drafter_comes_along() {
+        let files = vec![
+            file("Inkling-2-Mini-Q8_0.gguf", 27),
+            file("dspark-Inkling-2-Mini-Q8_0.gguf", 1),
+            file("mmproj-F16.gguf", 1),
+        ];
+        let sel = select_files("o/r", &files, Some(&HfSelector::Quant("Q8_0".into()))).unwrap();
+        assert_eq!(sel.variant.primary().path, "Inkling-2-Mini-Q8_0.gguf");
+        assert_eq!(
+            sel.draft.map(|d| d.path).as_deref(),
+            Some("dspark-Inkling-2-Mini-Q8_0.gguf")
+        );
+    }
+
+    #[test]
+    fn adapter_only_repository_explains_the_recipe() {
+        let files = vec![file("Model-pi-adapted-lora-F16.gguf", 1)];
+        let err = select_files("o/r", &files, None).unwrap_err();
+        assert!(matches!(err, HfPullError::AdapterOnly { .. }));
+        assert!(err.to_string().contains("ADAPTER"));
     }
 
     #[test]
