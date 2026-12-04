@@ -1,7 +1,8 @@
 # ADR 0009: Strata-class MoE serving, in two stages: llama.cpp expert cache, then a Rust bridge
 
-Status: proposed 2026-12-04. Stage 1 is implemented. Stage 2 waits for the product owner's
-answers to the questions below.
+Status: accepted by the product owner 2026-12-04, including the recommendations to open
+questions 1 to 3 (agentd message #2881). Stage 1 is implemented. Stage 2 is gated by the P0
+spike: [[research/strata-p0-spike]].
 
 - Story: [[ALK-US-0154]].
 - Research: [[research/strata-engine-protocol-and-bridge-design]] and
@@ -80,7 +81,7 @@ already absorbing the cheap techniques, and stage 1 follows it.
 - A Strata model is GPU-exclusive with a long first load. Keep-alive stays with Alkahest
   (unload sends `QUIT`).
 
-## Open questions (product owner)
+## Questions put to the product owner (answered 2026-12-04: recommendations accepted)
 
 1. **libgomp.** Strata's prebuilt packages bundle libgomp, which is GPL-3.0 with the GCC
    runtime exception. Recommendation: install the prebuilt package without its libgomp and
