@@ -8,6 +8,7 @@
 //! - `icons`: render the platform icon sets from `design/brand/` into `packaging/icons/`.
 //! - `notice [--check]`: generate and verify THIRD_PARTY_LICENSES and NOTICE (ALK-US-0077).
 //! - `engines-check [--fail-on-update]`: report newer upstream engine releases (ALK-US-0053).
+//! - `engines-bump <id> [<tag>]`: move a GitHub-pinned recipe to a newer release (ALK-US-0147).
 //! - `docs-cli [--check]`: generate the CLI and configuration reference pages of the user guide (ALK-US-0080).
 //! - `catalog-check [<dir>] [--net] [--fix]` / `catalog-index [<dir>] [--sync-recipes]`: validate and index a git
 //!   catalog directory, default `catalog/` (ALK-US-0121).
@@ -18,6 +19,7 @@ mod catalog;
 mod deps;
 mod docs;
 mod engines;
+mod engines_bump;
 mod icons;
 mod notice;
 mod tokens;
@@ -38,6 +40,7 @@ fn main() -> ExitCode {
         "tokens" => workspace_root().and_then(|root| tokens::run(&root, rest)),
         "icons" => workspace_root().and_then(|root| icons::run(&root, rest)),
         "engines-check" => workspace_root().and_then(|root| engines::run(&root, rest)),
+        "engines-bump" => workspace_root().and_then(|root| engines_bump::run(&root, rest)),
         "bundle" => workspace_root().and_then(|root| bundle::run(&root, rest)),
         "docs-cli" => workspace_root().and_then(|root| docs::run(&root, rest)),
         "catalog-check" => workspace_root().and_then(|root| catalog::run_check(&root, rest)),
@@ -69,6 +72,6 @@ fn workspace_root() -> Result<PathBuf> {
 
 fn usage() {
     eprintln!(
-        "usage: cargo xtask <check-deps|tokens [--check] [--contrast]|icons|notice [--check]|engines-check [--fail-on-update]|docs-cli [--check]|catalog-check [<dir>] [--net] [--fix]|catalog-index [<dir>] [--sync-recipes]|bundle [--flavour ..] [--formats ..] [--no-build]>"
+        "usage: cargo xtask <check-deps|tokens [--check] [--contrast]|icons|notice [--check]|engines-check [--fail-on-update]|engines-bump <id> [<tag>]|docs-cli [--check]|catalog-check [<dir>] [--net] [--fix]|catalog-index [<dir>] [--sync-recipes]|bundle [--flavour ..] [--formats ..] [--no-build]>"
     );
 }

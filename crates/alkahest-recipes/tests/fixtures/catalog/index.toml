@@ -9,7 +9,7 @@ size = 512
 
 [[files]]
 path = "engines/llama-cpp.toml"
-sha256 = "5ffd61c55b7154ac9f7baa991e0f13f6d8faf0eb8c4fabb63444239de6fa8589"
+sha256 = "a6305b8b880c040d3a7ca015f54392ca1b6ca96a11377cbf1aafd8cdcbac0bb0"
 size = 3011
 
 [[files]]

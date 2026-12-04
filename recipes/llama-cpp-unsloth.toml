@@ -1,0 +1,179 @@
+# Engine recipe (opt-in fork): Unsloth's llama.cpp prebuilds (ALK-US-0148, ADR 0007).
+#
+# github.com/unslothai/llama.cpp (MIT) publishes "mix" releases: an upstream llama.cpp tag merged with
+# Unsloth's pull requests. Pinned to b12966-mix-e49c75f (commit 1ab70f090938648254ce510485f2ba1242ad6707, 2026-12-04):
+# upstream b12966 plus, among others, Inkling 2 DSpark with both drafter layouts, the earlier looped
+# inkling2 layout (the root GGUFs of unsloth/Inkling-2-Mini-GGUF), Metal banded flash attention for
+# Inkling 2, `--moe-cache-mib auto` (MoE expert cache sized from the fit), faster CUDA MoE prompt
+# processing and IQ1_XS/IQ1_XXS/IQ1_XXXS quants. The full list is in the release notes and in
+# `llama-prebuilt-manifest.json` of the release.
+#
+# Why a fork engine: Unsloth's root GGUFs and Unsloth-format DSpark drafters do not load on mainline
+# llama.cpp (wrong output or `markov_w1` shape error). Mainline-layout files go to `llama-cpp`.
+#
+# Archives: Linux and Windows `app-*` bundles have no wrapper directory (strip 0), macOS archives
+# have one (strip 1). The CUDA "portable" bundles carry the CUDA runtime and cover every SM of the
+# runtime line; the fork also publishes "newer"/"older"/"legacy" bundles per SM range and ROCm
+# bundles per GPU family (gfx103X, gfx110X, gfx1150, gfx1151, gfx120X, gfx908, gfx90a), which are
+# not offered here because the variant picker cannot choose by GPU family yet.
+# `cargo xtask engines-bump llama-cpp-unsloth [<tag>]` moves the pin.
+
+id = "llama-cpp-unsloth"
+base = "llama-cpp"
+version = "b12966-mix-e49c75f"
+description = "llama.cpp, Unsloth prebuilds (Inkling 2 looped layout, DSpark, MoE expert cache)"
+license = "MIT"
+homepage = "https://github.com/unslothai/llama.cpp"
+executable = "llama-server"
+
+
+[variants."cpu"]
+accelerator = "cpu"
+[[variants."cpu".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-x64-cpu.tar.gz"
+sha256 = "dacfb6493de73407b5f13b9fd2b834078a47c9d1193e86339bc856abca778c47"
+size = 17563211
+format = "tar.gz"
+strip_components = 0
+[[variants."cpu".assets]]
+os = "linux"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-arm64-cpu.tar.gz"
+sha256 = "23ed9d89a53361dfee4af033a5d5b7c2cd0877617e8693ae3125c97d75bcba17"
+size = 12182874
+format = "tar.gz"
+strip_components = 0
+[[variants."cpu".assets]]
+os = "macos"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/llama-b12966-mix-e49c75f-bin-macos-arm64.tar.gz"
+sha256 = "a684b28820b0c58f60923bef9d3ba358939411e4017b206fe17c37a70154c8a9"
+size = 10827520
+format = "tar.gz"
+strip_components = 1
+[[variants."cpu".assets]]
+os = "macos"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/llama-b12966-mix-e49c75f-bin-macos-x64.tar.gz"
+sha256 = "838e228ee4d46bdf70b11d6c7164438d297ba722905bd531cc8dd41090a5ab6e"
+size = 10183737
+format = "tar.gz"
+strip_components = 1
+[[variants."cpu".assets]]
+os = "windows"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-x64-cpu.zip"
+sha256 = "24818613a24a1e928f844028ff4e789440d22097110851c38a5b3705034db714"
+size = 19723269
+format = "zip"
+strip_components = 0
+[[variants."cpu".assets]]
+os = "windows"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-arm64-cpu.zip"
+sha256 = "e06e41862531e053a0417c9bd02415852efd6163247e6c109b38f2d3c3960093"
+size = 11230188
+format = "zip"
+strip_components = 0
+
+
+[variants."cuda12.8"]
+accelerator = "cuda"
+cuda = "12.8"
+notes = "Portable CUDA 12 build (every SM the fork ships for CUDA 12, runtime bundled); needs an NVIDIA driver for CUDA 12.8+."
+[[variants."cuda12.8".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-x64-cuda12-portable.tar.gz"
+sha256 = "0a90a11481af80a83ab021b55e28b0ddc10013f02436263e62791a2e0ef1100d"
+size = 511631107
+format = "tar.gz"
+strip_components = 0
+[[variants."cuda12.8".assets]]
+os = "windows"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-x64-cuda12-portable.zip"
+sha256 = "6f9b6e8c9e467d4804a4ac48b94aab65a4b453a9cef491ccbf070bcc05f1f914"
+size = 506624624
+format = "zip"
+strip_components = 0
+
+
+[variants."cuda13.3"]
+accelerator = "cuda"
+cuda = "13.3"
+notes = "Portable CUDA 13 build (runtime bundled); needs an NVIDIA driver for CUDA 13.3+."
+[[variants."cuda13.3".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-x64-cuda13-portable.tar.gz"
+sha256 = "c53db428790905dd553cc7b7a5ebd8e4c7ab092b3aea62300ed6fe78adfe9682"
+size = 454902219
+format = "tar.gz"
+strip_components = 0
+[[variants."cuda13.3".assets]]
+os = "linux"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-arm64-cuda13-portable.tar.gz"
+sha256 = "d889880c88cf6f32a4d2b898c95210645aa7f149f15d9424a7d94ad83d902538"
+size = 268328716
+format = "tar.gz"
+strip_components = 0
+[[variants."cuda13.3".assets]]
+os = "windows"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-x64-cuda13-portable.zip"
+sha256 = "190c1b2ea6bcfa0014ff6943db25870db0002caf8f988d07bb8446b71024894c"
+size = 449509527
+format = "zip"
+strip_components = 0
+[[variants."cuda13.3".assets]]
+os = "windows"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-arm64-cuda13-portable.zip"
+sha256 = "b1d263ec9dd689a55ac065863109232bb79d338229fe74527ead1d8bcc552def"
+size = 295003762
+format = "zip"
+strip_components = 0
+
+
+[variants."vulkan"]
+accelerator = "vulkan"
+[[variants."vulkan".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-x64-vulkan.tar.gz"
+sha256 = "3a61ba50f69f02db68601c36fb7321b48c2d9cd5e0ea7d59772cf72592328924"
+size = 30299395
+format = "tar.gz"
+strip_components = 0
+[[variants."vulkan".assets]]
+os = "linux"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-linux-arm64-vulkan.tar.gz"
+sha256 = "3419c37294bdbe6d9d559075ca31fb65e9767e6508e146565648b8cab429f48c"
+size = 24831892
+format = "tar.gz"
+strip_components = 0
+[[variants."vulkan".assets]]
+os = "windows"
+arch = "x86_64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/app-b12966-mix-e49c75f-windows-x64-vulkan.zip"
+sha256 = "9f57dd75f3c0d18d217829760855e17fb463bdf84540ec607502d9f223494ab2"
+size = 25616583
+format = "zip"
+strip_components = 0
+
+
+[variants."metal"]
+accelerator = "metal"
+[[variants."metal".assets]]
+os = "macos"
+arch = "aarch64"
+url = "https://github.com/unslothai/llama.cpp/releases/download/b12966-mix-e49c75f/llama-b12966-mix-e49c75f-bin-macos-arm64.tar.gz"
+sha256 = "a684b28820b0c58f60923bef9d3ba358939411e4017b206fe17c37a70154c8a9"
+size = 10827520
+format = "tar.gz"
+strip_components = 1

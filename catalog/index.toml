@@ -23,9 +23,14 @@ sha256 = "bda9b5e7f9138e2048bfbbd6ae4f83c21bd9d92ccf0d9067fa4209086f775e69"
 size = 3539
 
 [[files]]
+path = "engines/llama-cpp-unsloth.toml"
+sha256 = "56f642a318ba75bbed99b86990c358eaeb917bf88b23f095adc43edea2a37a92"
+size = 7392
+
+[[files]]
 path = "engines/llama-cpp.toml"
-sha256 = "dceb74debf26c1ecdfeb4994794ee9ca0119e862e32a71a53211bd3ebd9d223e"
-size = 15113
+sha256 = "d85fabd7b72e95068e8348f0e1d0d522881fa3ea418efa10d8196bd52bd80dbd"
+size = 15311
 
 [[files]]
 path = "engines/prism-llama-cpp.toml"
@@ -41,6 +46,11 @@ size = 2877
 path = "engines/stable-diffusion-cpp.toml"
 sha256 = "91c2f68ef61d9cac5e31511035959796e60c872fd8d5c483f407332294a8d70d"
 size = 7511
+
+[[files]]
+path = "engines/vllm-nightly.toml"
+sha256 = "499d5fc2b8ceb370d86170f9247b1d05c5a9383687d8939dd8b3069464c66bc5"
+size = 1949
 
 [[files]]
 path = "engines/vllm.toml"

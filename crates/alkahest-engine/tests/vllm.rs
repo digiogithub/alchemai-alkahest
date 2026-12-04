@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use alkahest_engine::{
     Engine, EngineError, EngineId, EngineInstall, InstallSource, LaunchRequest, Os, Platform,
-    VllmEngine, select_engine, tool_call_parser,
+    VllmEngine, reasoning_parser, select_engine, tool_call_parser,
 };
 use alkahest_gguf::{ModelFormat, ModelKind};
 use alkahest_sysinfo::Accelerator;
@@ -130,12 +130,23 @@ fn tool_parser_follows_the_architecture() {
         ("mistral", "mistral"),
         ("qwen2", "hermes"),
         ("gpt_oss", "openai"),
+        ("inkling2_loop", "inkling"),
         ("something_new", "hermes"),
     ] {
         assert_eq!(tool_call_parser(snapshot(model_type).path()), parser);
     }
     // No config.json at all: the default.
     assert_eq!(tool_call_parser(Path::new("/nonexistent")), "hermes");
+}
+
+#[test]
+fn inkling_gets_its_reasoning_parser() {
+    assert_eq!(
+        reasoning_parser(snapshot("inkling2_loop").path()),
+        Some("inkling")
+    );
+    assert_eq!(reasoning_parser(snapshot("qwen2").path()), None);
+    assert_eq!(reasoning_parser(Path::new("/nonexistent")), None);
 }
 
 #[test]

@@ -114,6 +114,9 @@ fn chat_args(req: &LaunchRequest, a: &mut Vec<String>) -> Result<()> {
             tool_call_parser(&req.model_path).to_string(),
         ]);
     }
+    if let Some(p) = reasoning_parser(&req.model_path) {
+        a.extend(["--reasoning-parser".into(), p.to_string()]);
+    }
     Ok(())
 }
 
@@ -142,16 +145,8 @@ fn sampling_defaults(req: &LaunchRequest) -> serde_json::Map<String, serde_json:
 /// Hermes-style tags are what Qwen, NousHermes and most fine-tunes emit, so they are the
 /// default; the explicit `--tool-call-parser` in `extra_args` overrides the choice.
 pub fn tool_call_parser(snapshot: &Path) -> &'static str {
-    let model_type = std::fs::read(snapshot.join("config.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| {
-            v.get("model_type")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_ascii_lowercase)
-        })
-        .unwrap_or_default();
-    match model_type.as_str() {
+    match model_type(snapshot).as_str() {
+        t if t.starts_with("inkling") => "inkling",
         t if t.starts_with("llama") => "llama3_json",
         "mistral" | "mixtral" | "mistral3" | "pixtral" => "mistral",
         t if t.starts_with("deepseek_v3") => "deepseek_v3",
@@ -162,6 +157,28 @@ pub fn tool_call_parser(snapshot: &Path) -> &'static str {
         t if t.starts_with("glm4") => "glm45",
         _ => "hermes",
     }
+}
+
+/// The vLLM reasoning parser for the snapshot's architecture, for models whose thinking vLLM
+/// would otherwise leave inside the answer text. Inkling 2 (`inkling2`, `inkling2_loop`)
+/// writes its thinking in its own channel tokens, which only the `inkling` parser splits.
+pub fn reasoning_parser(snapshot: &Path) -> Option<&'static str> {
+    model_type(snapshot)
+        .starts_with("inkling")
+        .then_some("inkling")
+}
+
+/// `model_type` of `<snapshot>/config.json`, lower case; empty when it cannot be read.
+fn model_type(snapshot: &Path) -> String {
+    std::fs::read(snapshot.join("config.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| {
+            v.get("model_type")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_ascii_lowercase)
+        })
+        .unwrap_or_default()
 }
 
 impl Engine for VllmEngine {

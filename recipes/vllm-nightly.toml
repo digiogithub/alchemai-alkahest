@@ -1,0 +1,35 @@
+# Engine recipe: vLLM nightly, pinned to one commit (ALK-US-0149).
+#
+# vLLM 0.11.0 (`vllm.toml`) cannot serve Inkling 2 Mini. The product owner chose (2026-12-04) to follow
+# vLLM's nightly builds pinned to a commit, like the llama.cpp pin. vLLM publishes one wheel index per
+# main-branch commit at https://wheels.vllm.ai/<commit>/; this recipe pins commit
+# b976fff86af82c559b19aa676f52ea193eb0c188 (2026-11-22), the nightly the
+# harness-hub/Inkling-2-Mini-pi-adapted evaluations used: `inkling` tool-call and reasoning parsers,
+# runtime LoRA (`--enable-lora --lora-modules`). The wheel is vllm-0.34.0rc1.dev1141+gb976fff86
+# (manylinux_2_28 x86_64 and aarch64, abi3, CUDA 12.8 build); the recipe version spells the local
+# version separator `+` as `-` because recipe versions are path-safe.
+#
+# A fork engine of the `vllm` family (ADR 0007): chosen with `engine = "vllm-nightly"` on a model (the
+# Inkling 2 catalog entries set it), never automatically, so the default `vllm` 0.11.0 and its macOS
+# variant stay as they are (nightly wheels are Linux only). Moving the pin: pick a
+# commit whose index exists, update `version`, the index URL and the package pin, and run the opt-in
+# real test (ALKAHEST_TEST_VLLM=<path to the installed `bin/vllm`>). The install downloads several GB.
+
+id = "vllm-nightly"
+base = "vllm"
+version = "0.34.0rc1.dev1141-gb976fff86"
+description = "vLLM nightly (commit b976fff), Inkling 2 Mini and runtime LoRA"
+license = "Apache-2.0"
+homepage = "https://github.com/vllm-project/vllm"
+executable = "bin/vllm"
+
+[variants."cuda12.8"]
+accelerator = "cuda"
+cuda = "12.8"
+notes = "Linux with an NVIDIA GPU. Nightly build of commit b976fff; needs uv or python3 (3.10-3.13) and about 10 GB of disk."
+[variants."cuda12.8".venv]
+python = "3.12"
+packages = ["vllm==0.34.0rc1.dev1141+gb976fff86"]
+extra_index_urls = ["https://wheels.vllm.ai/b976fff86af82c559b19aa676f52ea193eb0c188"]
+os = ["linux"]
+arch = ["x86_64", "aarch64"]

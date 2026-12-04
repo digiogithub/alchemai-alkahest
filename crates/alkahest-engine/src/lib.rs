@@ -55,5 +55,5 @@ pub use supervisor::usage::{ResourceSampler, ResourceUsage};
 pub use supervisor::{
     EngineHandle, EngineState, EphemeralPorts, ExitInfo, PortPicker, SpawnOptions, launch, spawn,
 };
-pub use vllm::{VllmEngine, tool_call_parser};
+pub use vllm::{VllmEngine, reasoning_parser, tool_call_parser};
 pub use whisper_cpp::WhisperCppEngine;
