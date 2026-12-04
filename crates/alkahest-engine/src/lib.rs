@@ -39,7 +39,7 @@ pub use install::{
 pub use launch::{HealthCheck, LaunchRequest, LaunchSpec, ReadyPredicate};
 pub use llama_cpp::{
     DECISION_SLOTS, EMBED_BATCH_DEFAULT, LlamaCppEngine, TemplateSource, builtin_template_for_go,
-    template_source,
+    spec_type_for_drafter, template_source,
 };
 pub use locator::{EngineInstall, EngineLocator, FsLocator, InstallSource, LocateQuery};
 pub use registry::{EnginePlan, EngineRegistry, PreparedLaunch, check_model_extra_args};

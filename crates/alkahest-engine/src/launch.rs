@@ -27,6 +27,10 @@ pub struct LaunchRequest {
     pub model_path: PathBuf,
     /// Multimodal projector next to the weights.
     pub projector_path: Option<PathBuf>,
+    /// LoRA adapters applied on top of the weights, in manifest order (ALK-US-0152).
+    pub adapters: Vec<PathBuf>,
+    /// Drafter model for speculative decoding (ALK-US-0151).
+    pub draft_path: Option<PathBuf>,
     /// Component files of a multi-file diffusion model (VAE, text encoders), in
     /// [`DiffusionComponent::ALL`] order; empty for single-file models.
     pub components: Vec<(DiffusionComponent, PathBuf)>,
@@ -75,6 +79,8 @@ impl LaunchRequest {
             model: model.into(),
             model_path: model_path.into(),
             projector_path: None,
+            adapters: Vec::new(),
+            draft_path: None,
             components: Vec::new(),
             format,
             kind,
@@ -123,6 +129,8 @@ impl LaunchRequest {
             model,
             model_path,
             projector_path: entry.entry.projector_path().map(Path::to_path_buf),
+            adapters: entry.entry.adapter_paths(),
+            draft_path: entry.entry.draft_path().map(Path::to_path_buf),
             components: entry.entry.components(),
             format: entry.info.format,
             kind: entry.info.kind,

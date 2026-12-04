@@ -113,10 +113,28 @@ pub struct ModelSettings {
     /// ([`MANAGED_ENGINE_FLAGS`]) are refused by [`check_extra_args`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_args: Option<Vec<String>>,
+    /// Speculative decoding with the model's drafter layer (ALK-US-0151): unset uses the
+    /// drafter when the model has one, `false` never loads it, `true` asks for it explicitly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft: Option<bool>,
+    /// Most tokens the drafter proposes per step (`--spec-draft-n-max`), 1..=[`MAX_DRAFT`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_max: Option<u32>,
+    /// Strength of the model's LoRA adapters (ALK-US-0152): unset or `1.0` applies them as
+    /// trained, `0` switches them off without removing them, other values scale them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lora_scale: Option<f64>,
     /// Chat template keyword arguments (`enable_thinking`...). Merged per key across layers.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub chat_template_kwargs: BTreeMap<String, Value>,
 }
+
+/// Largest `draft_max`: llama.cpp clamps block drafters (DSpark) to 7 and gains nothing from
+/// long drafts of small draft models, so larger values are almost always a typo.
+pub const MAX_DRAFT: u32 = 16;
+
+/// Largest `lora_scale`: adapters scaled further than this produce noise.
+pub const MAX_LORA_SCALE: f64 = 4.0;
 
 /// Generates the field-wise operations over the optional fields of [`ModelSettings`].
 macro_rules! settings_fields {
@@ -166,6 +184,9 @@ settings_fields!(
     keep_alive,
     engine,
     extra_args,
+    draft,
+    draft_max,
+    lora_scale,
 );
 
 impl ModelSettings {
@@ -245,6 +266,21 @@ impl ModelSettings {
                 check_extra_args(&args)?;
                 self.extra_args = Some(args);
             }
+            "draft" | "speculative" => self.draft = Some(flag(key, value)?),
+            "draft_max" | "draft_num_predict" => {
+                let n: u32 = num(key, value)?;
+                if !(1..=MAX_DRAFT).contains(&n) {
+                    return Err(format!("{key}: must be between 1 and {MAX_DRAFT}"));
+                }
+                self.draft_max = Some(n);
+            }
+            "lora_scale" | "adapter_scale" => {
+                let v: f64 = num(key, value)?;
+                if !(0.0..=MAX_LORA_SCALE).contains(&v) {
+                    return Err(format!("{key}: must be between 0 and {MAX_LORA_SCALE}"));
+                }
+                self.lora_scale = Some(v);
+            }
             _ => {
                 return Err(format!(
                     "unknown setting {key:?}; known: {}, chat_template_kwargs.<name>",
@@ -284,6 +320,9 @@ impl ModelSettings {
             "keep_alive" => self.keep_alive = None,
             "engine" => self.engine = None,
             "extra_args" => self.extra_args = None,
+            "draft" | "speculative" => self.draft = None,
+            "draft_max" | "draft_num_predict" => self.draft_max = None,
+            "lora_scale" | "adapter_scale" => self.lora_scale = None,
             "chat_template_kwargs" => self.chat_template_kwargs.clear(),
             _ => return Err(format!("unknown setting {key:?}")),
         }
@@ -894,6 +933,21 @@ mod tests {
         m.unset_key("ctx").unwrap();
         assert_eq!(m.context_length, None);
         assert!(m.unset_key("bogus").is_err());
+
+        m.set_key("speculative", "off").unwrap();
+        m.set_key("draft_num_predict", "5").unwrap();
+        m.set_key("adapter_scale", "0.5").unwrap();
+        assert_eq!(m.draft, Some(false));
+        assert_eq!(m.draft_max, Some(5));
+        assert_eq!(m.lora_scale, Some(0.5));
+        assert!(m.set_key("draft_max", "0").is_err());
+        assert!(m.set_key("draft_max", "17").is_err());
+        assert!(m.set_key("lora_scale", "-1").is_err());
+        assert!(m.set_key("lora_scale", "5").is_err());
+        m.unset_key("draft").unwrap();
+        m.unset_key("draft_max").unwrap();
+        m.unset_key("lora_scale").unwrap();
+        assert_eq!((m.draft, m.draft_max, m.lora_scale), (None, None, None));
     }
 
     #[test]

@@ -182,6 +182,20 @@ impl ModelEntry {
             .map(|l| l.path.as_path())
     }
 
+    /// Paths of the LoRA adapter blobs, in manifest order (ALK-US-0152).
+    pub fn adapter_paths(&self) -> Vec<PathBuf> {
+        self.layers_of(&LayerKind::Adapter)
+            .map(|l| l.path.clone())
+            .collect()
+    }
+
+    /// Path of the speculative-decoding drafter blob, when the model has one (ALK-US-0151).
+    pub fn draft_path(&self) -> Option<&Path> {
+        self.layers_of(&LayerKind::Draft)
+            .next()
+            .map(|l| l.path.as_path())
+    }
+
     /// The component files of a multi-file diffusion model (VAE, text encoders), in
     /// [`DiffusionComponent::ALL`] order; empty for single-file models.
     pub fn components(&self) -> Vec<(DiffusionComponent, PathBuf)> {

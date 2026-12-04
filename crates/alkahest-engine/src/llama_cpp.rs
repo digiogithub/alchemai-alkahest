@@ -224,6 +224,8 @@ impl LlamaCppEngine {
             a.extend(["--mmproj".into(), path(p)]);
         }
         a.extend(["--alias".into(), req.model.clone()]);
+        adapter_args(req, &mut a);
+        draft_args(req, &mut a);
 
         // Each slot gets the configured context (Ollama semantics), so the total grows with
         // the number of slots.
@@ -310,6 +312,74 @@ impl LlamaCppEngine {
         // scheduler and `ps`.
         a.extend(["--no-webui".into(), "--metrics".into(), "--slots".into()]);
         Ok(a)
+    }
+}
+
+/// Appends the LoRA adapters of the model (ALK-US-0152): `--lora <path>` at the trained
+/// strength, `--lora-scaled <path>:<scale>` when `lora_scale` changes it, nothing when the
+/// scale is `0` (the adapters stay in the model and come back with any other scale).
+fn adapter_args(req: &LaunchRequest, a: &mut Vec<String>) {
+    let scale = req.settings.lora_scale.unwrap_or(1.0);
+    if scale <= 0.0 {
+        return;
+    }
+    for p in &req.adapters {
+        if (scale - 1.0).abs() < f64::EPSILON {
+            a.extend(["--lora".into(), p.display().to_string()]);
+        } else {
+            a.extend(["--lora-scaled".into(), format!("{}:{scale}", p.display())]);
+        }
+    }
+}
+
+/// Appends the drafter of the model for speculative decoding (ALK-US-0151) unless `draft` is
+/// `false`: `-md <path>`, the speculation type read from the drafter's GGUF header
+/// ([`spec_type_for_drafter`]), the draft length when `draft_max` sets one, and the drafter's
+/// layers on the GPU when the model runs there (a block drafter borrows the target's
+/// embeddings and output head, so it must span the same devices).
+fn draft_args(req: &LaunchRequest, a: &mut Vec<String>) {
+    let Some(p) = &req.draft_path else {
+        return;
+    };
+    if req.settings.draft == Some(false) {
+        return;
+    }
+    a.extend(["-md".into(), p.display().to_string()]);
+    a.extend(["--spec-type".into(), spec_type_for_drafter(p).into()]);
+    if let Some(n) = req.settings.draft_max {
+        a.extend(["--spec-draft-n-max".into(), n.to_string()]);
+    }
+    if req.accelerator.is_gpu() {
+        a.extend(["-ngld".into(), ALL_LAYERS.to_string()]);
+    }
+}
+
+/// The llama-server `--spec-type` for a drafter GGUF, from its header:
+///
+/// | `general.architecture` | marker | type |
+/// |---|---|---|
+/// | `dflash` | `dflash.has_markov_context = true` | `draft-dspark` (Inkling 2 DSpark block drafter) |
+/// | `dflash` | none | `draft-dflash` |
+/// | `dflash2` | | `draft-dflash2` |
+/// | `eagle3` | | `draft-eagle3` |
+/// | anything else | | `draft-simple` (a small model of the same family) |
+///
+/// An unreadable header is treated as a plain draft model; llama-server then reports what it
+/// cannot load.
+pub fn spec_type_for_drafter(path: &Path) -> &'static str {
+    let Ok(g) = alkahest_gguf::Gguf::read_file(path) else {
+        return "draft-simple";
+    };
+    let markov = matches!(
+        g.get("dflash.has_markov_context"),
+        Some(alkahest_gguf::Value::Bool(true))
+    );
+    match g.architecture() {
+        Some("dflash") if markov => "draft-dspark",
+        Some("dflash") => "draft-dflash",
+        Some("dflash2") => "draft-dflash2",
+        Some("eagle3") => "draft-eagle3",
+        _ => "draft-simple",
     }
 }
 

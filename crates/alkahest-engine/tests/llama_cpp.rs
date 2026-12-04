@@ -460,3 +460,106 @@ fn runs_on_follows_the_build_variant() {
     i.variant = None;
     assert_eq!(i.runs_on(cuda), cuda);
 }
+
+/// Bytes of a tiny GGUF header: `general.architecture = arch`, plus
+/// `dflash.has_markov_context = true` when `markov` (no tensors).
+fn drafter_gguf(arch: &str, markov: bool) -> Vec<u8> {
+    fn s(out: &mut Vec<u8>, v: &str) {
+        out.extend((v.len() as u64).to_le_bytes());
+        out.extend(v.as_bytes());
+    }
+    let mut o = b"GGUF".to_vec();
+    o.extend(3u32.to_le_bytes());
+    o.extend(0u64.to_le_bytes());
+    o.extend((1 + u64::from(markov)).to_le_bytes());
+    s(&mut o, "general.architecture");
+    o.extend(8u32.to_le_bytes());
+    s(&mut o, arch);
+    if markov {
+        s(&mut o, "dflash.has_markov_context");
+        o.extend(7u32.to_le_bytes());
+        o.push(1);
+    }
+    while !o.len().is_multiple_of(32) {
+        o.push(0);
+    }
+    o
+}
+
+#[test]
+fn adapters_are_passed_at_their_scale() {
+    let mut r = chat();
+    r.adapters = vec!["/m/a.gguf".into(), "/m/b.gguf".into()];
+    let a = args(&r);
+    let loras: Vec<&String> = a
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i > 0 && a[i - 1] == "--lora")
+        .map(|(_, v)| v)
+        .collect();
+    assert_eq!(loras, ["/m/a.gguf", "/m/b.gguf"]);
+
+    r.settings.lora_scale = Some(0.5);
+    let a = args(&r);
+    assert_eq!(pair(&a, "--lora-scaled").as_deref(), Some("/m/a.gguf:0.5"));
+    assert!(!a.iter().any(|x| x == "--lora"));
+
+    r.settings.lora_scale = Some(0.0);
+    let a = args(&r);
+    assert!(!a.iter().any(|x| x.starts_with("--lora")), "{a:?}");
+}
+
+#[test]
+fn drafter_type_follows_the_gguf_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, bytes: Vec<u8>| {
+        let p = dir.path().join(name);
+        std::fs::write(&p, bytes).unwrap();
+        p
+    };
+    let dspark = write("dspark.gguf", drafter_gguf("dflash", true));
+    let dflash = write("dflash.gguf", drafter_gguf("dflash", false));
+    let dflash2 = write("dflash2.gguf", drafter_gguf("dflash2", false));
+    let small = write("small.gguf", drafter_gguf("qwen3", false));
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&dspark),
+        "draft-dspark"
+    );
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&dflash),
+        "draft-dflash"
+    );
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&dflash2),
+        "draft-dflash2"
+    );
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&small),
+        "draft-simple"
+    );
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&dir.path().join("missing.gguf")),
+        "draft-simple"
+    );
+
+    let mut r = chat();
+    r.draft_path = Some(dspark.clone());
+    let a = args(&r);
+    assert_eq!(pair(&a, "-md"), Some(dspark.display().to_string()));
+    assert_eq!(pair(&a, "--spec-type").as_deref(), Some("draft-dspark"));
+    assert!(!a.iter().any(|x| x == "-ngld"), "CPU run: {a:?}");
+    assert!(!a.iter().any(|x| x == "--spec-draft-n-max"));
+
+    r.accelerator = Accelerator::Cuda {
+        major: 12,
+        minor: 8,
+    };
+    r.settings.draft_max = Some(5);
+    let a = args(&r);
+    assert_eq!(pair(&a, "-ngld").as_deref(), Some("999"));
+    assert_eq!(pair(&a, "--spec-draft-n-max").as_deref(), Some("5"));
+
+    r.settings.draft = Some(false);
+    let a = args(&r);
+    assert!(!a.iter().any(|x| x == "-md" || x == "--spec-type"), "{a:?}");
+}

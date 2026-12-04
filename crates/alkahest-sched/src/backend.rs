@@ -233,11 +233,25 @@ impl CatalogBackend {
             },
             _ => None,
         };
-        let projector_bytes = req
-            .projector_path
+        // Files loaded next to the weights: projector, drafter (when speculative decoding is
+        // not switched off) and LoRA adapters all take memory in the engine.
+        let draft = req
+            .draft_path
             .as_ref()
-            .and_then(|p| std::fs::metadata(p).ok())
-            .map(|m| m.len());
+            .filter(|_| req.settings.draft != Some(false));
+        let extra: Vec<&std::path::PathBuf> = req
+            .projector_path
+            .iter()
+            .chain(draft)
+            .chain(req.adapters.iter())
+            .collect();
+        let projector_bytes = (!extra.is_empty()).then(|| {
+            extra
+                .iter()
+                .filter_map(|p| std::fs::metadata(p).ok())
+                .map(|m| m.len())
+                .sum::<u64>()
+        });
         let name = entry.entry.name.display_short();
         Ok(ResolvedModel {
             key: format!("{}:{}", entry.source_label(), name.to_lowercase()),

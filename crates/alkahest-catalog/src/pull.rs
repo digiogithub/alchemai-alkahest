@@ -415,6 +415,7 @@ fn media_type_of(kind: ModelFileKind) -> &'static str {
         ModelFileKind::Model => media_type::MODEL,
         ModelFileKind::Projector => media_type::PROJECTOR,
         ModelFileKind::Adapter => media_type::ADAPTER,
+        ModelFileKind::Draft => media_type::DRAFT,
         ModelFileKind::Vae => media_type::DIFFUSION_VAE,
         ModelFileKind::TextEncoder | ModelFileKind::Tokenizer | ModelFileKind::Config => {
             CATALOG_FILE_MEDIA_TYPE

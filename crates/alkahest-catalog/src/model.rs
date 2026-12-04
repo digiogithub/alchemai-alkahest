@@ -36,6 +36,8 @@ pub enum ModelFileKind {
     Projector,
     /// LoRA adapter.
     Adapter,
+    /// Drafter model for speculative decoding (DSpark, DFlash, a small model of the family).
+    Draft,
     /// Image VAE.
     Vae,
     /// Text encoder (image models).
