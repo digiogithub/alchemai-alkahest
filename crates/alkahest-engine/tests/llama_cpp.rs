@@ -510,6 +510,35 @@ fn adapters_are_passed_at_their_scale() {
 }
 
 #[test]
+fn moe_cache_keeps_experts_on_the_host_with_a_gpu_cache() {
+    let mut r = chat();
+    r.settings.moe_cache = Some("8192".into());
+    r.settings.moe_cache_cpu_share = Some(0.25);
+    // CPU: no cache to fill, nothing passed.
+    let a = args(&r);
+    assert!(
+        !a.iter()
+            .any(|x| x.starts_with("--moe-cache") || x == "--cpu-moe"),
+        "{a:?}"
+    );
+
+    r.accelerator = Accelerator::Cuda {
+        major: 12,
+        minor: 8,
+    };
+    let a = args(&r);
+    assert!(a.iter().any(|x| x == "--cpu-moe"), "{a:?}");
+    assert_eq!(pair(&a, "--moe-cache-mib").as_deref(), Some("8192"));
+    assert_eq!(pair(&a, "--moe-cache-cpu-share").as_deref(), Some("0.25"));
+
+    r.settings.moe_cache = Some("auto".into());
+    r.settings.moe_cache_cpu_share = None;
+    let a = args(&r);
+    assert_eq!(pair(&a, "--moe-cache-mib").as_deref(), Some("auto"));
+    assert!(pair(&a, "--moe-cache-cpu-share").is_none());
+}
+
+#[test]
 fn drafter_type_follows_the_gguf_header() {
     let dir = tempfile::tempdir().unwrap();
     let write = |name: &str, bytes: Vec<u8>| {

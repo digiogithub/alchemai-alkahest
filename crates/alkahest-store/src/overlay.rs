@@ -124,6 +124,16 @@ pub struct ModelSettings {
     /// trained, `0` switches them off without removing them, other values scale them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lora_scale: Option<f64>,
+    /// Strata-style MoE serving on llama.cpp (ADR 0009): every expert stays in host memory
+    /// (`--cpu-moe`) and a GPU cache of this many MiB holds the hot ones
+    /// (`--moe-cache-mib`). A number of MiB, or `auto` (the `llama-cpp-unsloth` fork sizes it
+    /// from the fit). Ignored on CPU-only machines.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moe_cache: Option<String>,
+    /// Share of the MoE cache misses the CPU computes instead of uploading the expert to the
+    /// GPU (`--moe-cache-cpu-share`), 0 to 1. Only with `moe_cache`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moe_cache_cpu_share: Option<f64>,
     /// Chat template keyword arguments (`enable_thinking`...). Merged per key across layers.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub chat_template_kwargs: BTreeMap<String, Value>,
@@ -187,6 +197,8 @@ settings_fields!(
     draft,
     draft_max,
     lora_scale,
+    moe_cache,
+    moe_cache_cpu_share,
 );
 
 impl ModelSettings {
@@ -281,6 +293,20 @@ impl ModelSettings {
                 }
                 self.lora_scale = Some(v);
             }
+            "moe_cache" | "moe_cache_mib" => {
+                let v = value.trim().to_ascii_lowercase();
+                if v != "auto" && !v.parse::<u32>().is_ok_and(|n| n > 0) {
+                    return Err(format!("{key}: a size in MiB or `auto`"));
+                }
+                self.moe_cache = Some(v);
+            }
+            "moe_cache_cpu_share" => {
+                let v: f64 = num(key, value)?;
+                if !(0.0..=1.0).contains(&v) {
+                    return Err(format!("{key}: must be between 0 and 1"));
+                }
+                self.moe_cache_cpu_share = Some(v);
+            }
             _ => {
                 return Err(format!(
                     "unknown setting {key:?}; known: {}, chat_template_kwargs.<name>",
@@ -323,6 +349,8 @@ impl ModelSettings {
             "draft" | "speculative" => self.draft = None,
             "draft_max" | "draft_num_predict" => self.draft_max = None,
             "lora_scale" | "adapter_scale" => self.lora_scale = None,
+            "moe_cache" | "moe_cache_mib" => self.moe_cache = None,
+            "moe_cache_cpu_share" => self.moe_cache_cpu_share = None,
             "chat_template_kwargs" => self.chat_template_kwargs.clear(),
             _ => return Err(format!("unknown setting {key:?}")),
         }
@@ -948,6 +976,23 @@ mod tests {
         m.unset_key("draft_max").unwrap();
         m.unset_key("lora_scale").unwrap();
         assert_eq!((m.draft, m.draft_max, m.lora_scale), (None, None, None));
+        m.set_key("moe_cache", "AUTO").unwrap();
+        assert_eq!(m.moe_cache.as_deref(), Some("auto"));
+        m.set_key("moe_cache_mib", "8192").unwrap();
+        m.set_key("moe_cache_cpu_share", "0.25").unwrap();
+        assert_eq!(
+            (m.moe_cache.as_deref(), m.moe_cache_cpu_share),
+            (Some("8192"), Some(0.25))
+        );
+        assert!(m.set_key("moe_cache", "0").is_err());
+        assert!(m.set_key("moe_cache", "lots").is_err());
+        assert!(m.set_key("moe_cache_cpu_share", "2").is_err());
+        m.unset_key("moe_cache").unwrap();
+        m.unset_key("moe_cache_cpu_share").unwrap();
+        assert_eq!(
+            (m.moe_cache.as_deref(), m.moe_cache_cpu_share),
+            (None, None)
+        );
     }
 
     #[test]

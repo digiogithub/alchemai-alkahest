@@ -226,6 +226,7 @@ impl LlamaCppEngine {
         a.extend(["--alias".into(), req.model.clone()]);
         adapter_args(req, &mut a);
         draft_args(req, &mut a);
+        moe_cache_args(req, &mut a);
 
         // Each slot gets the configured context (Ollama semantics), so the total grows with
         // the number of slots.
@@ -351,6 +352,22 @@ fn draft_args(req: &LaunchRequest, a: &mut Vec<String>) {
     }
     if req.accelerator.is_gpu() {
         a.extend(["-ngld".into(), ALL_LAYERS.to_string()]);
+    }
+}
+
+/// Strata-style MoE serving (ADR 0009): all experts in host memory, a VRAM cache for the hot
+/// ones, optionally the CPU computing part of the misses. Only on a GPU; on CPU there is no
+/// cache to fill.
+fn moe_cache_args(req: &LaunchRequest, a: &mut Vec<String>) {
+    let Some(size) = &req.settings.moe_cache else {
+        return;
+    };
+    if !req.accelerator.is_gpu() {
+        return;
+    }
+    a.extend(["--cpu-moe".into(), "--moe-cache-mib".into(), size.clone()]);
+    if let Some(share) = req.settings.moe_cache_cpu_share {
+        a.extend(["--moe-cache-cpu-share".into(), share.to_string()]);
     }
 }
 
