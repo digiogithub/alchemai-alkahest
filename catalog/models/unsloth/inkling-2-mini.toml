@@ -1,0 +1,170 @@
+# Model entry (ALK-SP-0011.R7, ALK-US-0150): Thinking Machines' Inkling 2 Mini in Unsloth Dynamic (UD)
+# quantizations. Pulled as `alkahest/unsloth/inkling-2-mini[:tag]` (first variant = default tag). Files come
+# from unsloth/Inkling-2-Mini-GGUF (Apache-2.0; the base model's Acceptable Use Policy applies) pinned at commit
+# 8078d14 (2026-11-23); sha256 and size are the LFS values of the Hugging Face API.
+#
+# Inkling 2 Mini: 26.2B parameters, 3.4B active (MoE 128 experts, 8 per token), 24 layers of which 6-17 run
+# three times per token (GGUF architecture `inkling2_loop`), text and image in, up to 1M tokens of context.
+# Since the 2026-11-23 upload the root GGUFs hold the mainline layout (byte-identical to
+# `Mainline_Support/*.gguf_file`), so mainline llama.cpp from b12611 reads them; the catalog pin (b12995) also
+# has the DSpark drafter (#32218). Every variant carries the F16 vision projector and the DSpark block drafter
+# (`dspark-Inkling-2-Mini-Q8_0.gguf`, mainline format, 0.5 GB): Alkahest passes it as
+# `-md ... --spec-type draft-dspark`; `alkahest config model <m> set draft=off` switches it off.
+# Sampling follows the model card: temperature 1.0, no truncation. Thinking effort is the chat template's
+# `reasoning_effort` (none/minimal/low/medium/high/xhigh/max or 0-0.99; default 0.9 = high), per request
+# through `chat_template_kwargs`.
+name = "unsloth/inkling-2-mini"
+description = "Inkling 2 Mini (Thinking Machines, Unsloth GGUF): looped MoE, 3.4B active of 26B, vision, thinking, 1M context; DSpark drafter included."
+license = "apache-2.0"
+homepage = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF"
+tags = ["chat", "vision", "thinking", "agent", "moe", "unsloth", "dynamic-quant", "speculative"]
+
+[[variants]]
+tag = "ud-q4_k_xl"
+format = "gguf"
+quant = "UD-Q4_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q4_K_XL.gguf"
+sha256 = "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3"
+size = 17629760736
+filename = "Inkling-2-Mini-UD-Q4_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-iq4_xs"
+format = "gguf"
+quant = "UD-IQ4_XS"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-IQ4_XS.gguf"
+sha256 = "374970bf6f151fc50da49419751c3e77b82e373a3b9445ded617bd386cd12163"
+size = 15733756512
+filename = "Inkling-2-Mini-UD-IQ4_XS.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-q3_k_xl"
+format = "gguf"
+quant = "UD-Q3_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q3_K_XL.gguf"
+sha256 = "e2d03e8c92ac21cff0e3309b95f40dfd27d1825184f0d2bc09db249797273639"
+size = 13631779296
+filename = "Inkling-2-Mini-UD-Q3_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-iq3_xxs"
+format = "gguf"
+quant = "UD-IQ3_XXS"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-IQ3_XXS.gguf"
+sha256 = "fd9ccedae17c1bb89744612fbb46730b5275f2a342133d0419776bd1ae311657"
+size = 11663310784
+filename = "Inkling-2-Mini-UD-IQ3_XXS.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-q2_k_xl"
+format = "gguf"
+quant = "UD-Q2_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q2_K_XL.gguf"
+sha256 = "b42841608ea380ddde5a3f1125081357128a3c71b80d006246de4e31292fc6c1"
+size = 9138716608
+filename = "Inkling-2-Mini-UD-Q2_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-q8_k_xl"
+format = "gguf"
+quant = "UD-Q8_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 32768, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q8_K_XL.gguf"
+sha256 = "2da51788d43a17e1f033bec420fa83ba9cb87ac1f0130dc9135a4d2ed2678b68"
+size = 22867452896
+filename = "Inkling-2-Mini-UD-Q8_K_XL.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"

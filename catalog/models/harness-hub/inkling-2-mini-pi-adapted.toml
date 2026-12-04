@@ -1,0 +1,107 @@
+# Model entry (ALK-US-0150, ALK-US-0152): harness-hub/Inkling-2-Mini-pi-adapted, a LoRA adapter (rank 32, Apache-2.0)
+# trained with GRPO so Inkling 2 Mini drives the `pi` coding agent with fewer tool calls and output tokens
+# (Terminal-Bench 2.1 at 1 h per task: 44.2% -> 56.9% avg@3, model card). Pulled as
+# `alkahest/harness-hub/inkling-2-mini-pi-adapted[:tag]`.
+#
+# The adapter variants are the base Unsloth GGUF plus the 27 MB F16 LoRA (`Inkling-2-Mini-pi-adapted-lora-F16.gguf`
+# of harness-hub/Inkling-2-Mini-pi-adapted-GGUF, commit 610e917): the store is content addressed, so a base already
+# pulled for `unsloth/inkling-2-mini` is not downloaded again. Alkahest passes the adapter as `--lora`;
+# `alkahest config model <m> set lora_scale=0` switches it off, other values scale it. The card advises a base
+# close to the training weights (Q8_0); lower quants drift further. `merged-q8_0` is the adapter merged into a
+# Q8_0 base by the authors (27.8 GB, no LoRA at run time).
+#
+# Serving as the card evaluated it: reasoning effort high (the template default), temperature 1.0, 131K context
+# and up to 32K output tokens per turn; pi must use the Chat Completions API (`"api": "openai-completions"`).
+# The context here is 65536 to fit 24 GB GPUs; raise it with `set num_ctx=131072` when memory allows.
+name = "harness-hub/inkling-2-mini-pi-adapted"
+description = "Inkling 2 Mini + pi coding-agent LoRA (harness-hub): same accuracy with ~40% fewer output tokens under the pi harness."
+license = "apache-2.0"
+homepage = "https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted"
+tags = ["chat", "vision", "thinking", "agent", "coding", "lora", "harness", "speculative"]
+
+[[variants]]
+tag = "ud-q8_k_xl"
+format = "gguf"
+quant = "UD-Q8_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 65536, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q8_K_XL.gguf"
+sha256 = "2da51788d43a17e1f033bec420fa83ba9cb87ac1f0130dc9135a4d2ed2678b68"
+size = 22867452896
+filename = "Inkling-2-Mini-UD-Q8_K_XL.gguf"
+[[variants.files]]
+kind = "adapter"
+url = "https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted-GGUF/resolve/610e917bb610be98cbfd0873ad1f28c56775cea5/Inkling-2-Mini-pi-adapted-lora-F16.gguf"
+sha256 = "cb4e8974357f1014b161a57533e6aca626fcc55a0f4300ef61c08d671bbb78dc"
+size = 26752000
+filename = "Inkling-2-Mini-pi-adapted-lora-F16.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-q4_k_xl"
+format = "gguf"
+quant = "UD-Q4_K_XL"
+engine = "llama-cpp"
+params = { num_ctx = 65536, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q4_K_XL.gguf"
+sha256 = "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3"
+size = 17629760736
+filename = "Inkling-2-Mini-UD-Q4_K_XL.gguf"
+[[variants.files]]
+kind = "adapter"
+url = "https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted-GGUF/resolve/610e917bb610be98cbfd0873ad1f28c56775cea5/Inkling-2-Mini-pi-adapted-lora-F16.gguf"
+sha256 = "cb4e8974357f1014b161a57533e6aca626fcc55a0f4300ef61c08d671bbb78dc"
+size = 26752000
+filename = "Inkling-2-Mini-pi-adapted-lora-F16.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "merged-q8_0"
+format = "gguf"
+quant = "Q8_0"
+engine = "llama-cpp"
+params = { num_ctx = 65536, temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/harness-hub/Inkling-2-Mini-pi-adapted-GGUF/resolve/610e917bb610be98cbfd0873ad1f28c56775cea5/Inkling-2-Mini-pi-adapted-Q8_0.gguf"
+sha256 = "1a51644605e6c930123e96c114765f73d6a7c41fc0772e05e8b5a58f5635a430"
+size = 27820099264
+filename = "Inkling-2-Mini-pi-adapted-Q8_0.gguf"
+[[variants.files]]
+kind = "projector"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/mmproj-F16.gguf"
+sha256 = "3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f"
+size = 639348160
+filename = "mmproj-F16.gguf"
+[[variants.files]]
+kind = "draft"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/dspark-Inkling-2-Mini-Q8_0.gguf"
+sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
+size = 503889952
+filename = "dspark-Inkling-2-Mini-Q8_0.gguf"

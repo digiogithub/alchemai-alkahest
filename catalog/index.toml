@@ -63,6 +63,11 @@ sha256 = "0eef725f21d179b0ecbb301c8e31a23fca1e7e9ee5baeb670e9d34f16b14cee3"
 size = 3380
 
 [[files]]
+path = "models/harness-hub/inkling-2-mini-pi-adapted.toml"
+sha256 = "3cf0842068bf1bc14f5d856eb25d9acf2250c3172d3fa3b5773f00b94ab529fa"
+size = 5642
+
+[[files]]
 path = "models/mradermacher/deepseek-v4-pro-qwen3.5-9b-heretic.toml"
 sha256 = "36f8fbe7703aa4d92eda97b238b51a73ad2d6cc0e1b71a95d171defdb7dc70f1"
 size = 5227
@@ -86,6 +91,11 @@ size = 3935
 path = "models/qwen/qwen2.5-0.5b-instruct.toml"
 sha256 = "3a39356c0e76508c9d63dc34da29958d44e3201e3a713520847b5c8d94c0e54d"
 size = 1590
+
+[[files]]
+path = "models/unsloth/inkling-2-mini.toml"
+sha256 = "5185d87207ea17cb35b15ce7e869283b631975c739b41a087ef944298c33db0b"
+size = 8234
 
 [[files]]
 path = "models/unsloth/qwen3.8-27b.toml"
