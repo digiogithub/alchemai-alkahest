@@ -150,6 +150,9 @@ pub(super) async fn detail(State(state): State<AppState>, Path(name): Path<Strin
             v["source_info"] = json!(d.source);
             v["shadows"] = json!(entry.shadows.iter().map(|o| o.as_str()).collect::<Vec<_>>());
             v["not_loadable_reason"] = json!(entry.not_loadable_reason());
+            // Companion layers the desktop offers switches for (ALK-US-0153).
+            v["adapters"] = json!(entry.entry.adapter_paths().len());
+            v["drafter"] = json!(entry.entry.draft_path().is_some());
             Ok(v)
         })
         .await?;

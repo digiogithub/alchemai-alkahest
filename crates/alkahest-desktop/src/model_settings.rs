@@ -154,6 +154,8 @@ pub enum FieldKind {
     Text,
     /// Whitespace-separated arguments.
     Args,
+    /// A positive size in MiB, or `auto` (`moe_cache`).
+    MibOrAuto,
 }
 
 /// One editable setting.
@@ -168,7 +170,7 @@ pub struct FieldSpec {
 }
 
 /// Every overlay field the editor shows, in form order.
-pub const FIELDS: [FieldSpec; 19] = [
+pub const FIELDS: [FieldSpec; 24] = [
     FieldSpec {
         key: "engine",
         label: "Engine",
@@ -275,6 +277,31 @@ pub const FIELDS: [FieldSpec; 19] = [
         key: "extra_args",
         label: "Extra engine arguments",
         kind: FieldKind::Args,
+    },
+    FieldSpec {
+        key: "lora_scale",
+        label: "Adapter strength",
+        kind: FieldKind::Float { min: 0.0, max: 4.0 },
+    },
+    FieldSpec {
+        key: "draft",
+        label: "Speculative drafter",
+        kind: FieldKind::Toggle,
+    },
+    FieldSpec {
+        key: "draft_max",
+        label: "Draft tokens per step",
+        kind: FieldKind::Integer { min: 1, max: 16 },
+    },
+    FieldSpec {
+        key: "moe_cache",
+        label: "MoE expert cache (MiB)",
+        kind: FieldKind::MibOrAuto,
+    },
+    FieldSpec {
+        key: "moe_cache_cpu_share",
+        label: "CPU share of cache misses",
+        kind: FieldKind::Float { min: 0.0, max: 1.0 },
     },
 ];
 
@@ -424,6 +451,13 @@ pub fn parse_field(spec: &FieldSpec, text: &str) -> Result<Option<Value>, String
         // The template keeps its exact text, whitespace included.
         FieldKind::Text => Value::String(text.to_string()),
         FieldKind::Args => Value::Array(split_args(t)?.into_iter().map(Value::String).collect()),
+        FieldKind::MibOrAuto => {
+            let lower = t.to_ascii_lowercase();
+            if lower != "auto" && !lower.parse::<u32>().is_ok_and(|n| n > 0) {
+                return Err(format!("{}: a size in MiB or `auto`", spec.label));
+            }
+            Value::String(lower)
+        }
     };
     Ok(Some(v))
 }
@@ -1248,6 +1282,30 @@ mod tests {
         assert_eq!(new.context_length, 16384);
         assert!(new.legend()[1].0.contains("16 384 ctx"));
         assert_eq!(new.verdict().0, EstimateTone::Ok);
+    }
+
+    /// ALK-US-0153: adapter strength, drafter and MoE cache are editable and range-checked
+    /// like the server checks them.
+    #[test]
+    fn companion_settings_parse_like_the_server() {
+        let mut f = SettingsForm::new(qwen3());
+        assert!(f.set_value("lora_scale", json!(0.0)));
+        assert!(f.set_value("draft", json!(false)));
+        assert!(f.set_text("moe_cache", "AUTO"));
+        assert_eq!(f.draft().get("moe_cache"), Some(&json!("auto")));
+        assert!(f.set_text("moe_cache", "8192"));
+        assert!(f.set_text("moe_cache_cpu_share", "0.25"));
+        assert!(f.errors().is_empty(), "{:?}", f.errors());
+        let spec = |k: &str| field(k).copied().unwrap();
+        assert!(parse_field(&spec("moe_cache"), "0").is_err());
+        assert!(parse_field(&spec("moe_cache"), "lots").is_err());
+        assert!(parse_field(&spec("moe_cache_cpu_share"), "1.5").is_err());
+        assert!(parse_field(&spec("lora_scale"), "5").is_err());
+        assert!(parse_field(&spec("draft_max"), "17").is_err());
+        let saved = f.to_save().unwrap();
+        assert_eq!(saved["lora_scale"], json!(0.0));
+        assert_eq!(saved["draft"], json!(false));
+        assert_eq!(saved["moe_cache"], json!("8192"));
     }
 
     #[test]

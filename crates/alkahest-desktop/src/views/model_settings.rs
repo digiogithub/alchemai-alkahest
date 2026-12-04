@@ -38,7 +38,7 @@ use crate::views::widgets::{
 const SIDE_WIDTH: f32 = 400.0;
 
 /// Text fields of the form, by overlay key.
-const TEXT_FIELDS: [&str; 13] = [
+const TEXT_FIELDS: [&str; 17] = [
     "keep_alive",
     "context_length",
     "gpu_layers",
@@ -52,6 +52,10 @@ const TEXT_FIELDS: [&str; 13] = [
     "max_tokens",
     "seed",
     "extra_args",
+    "lora_scale",
+    "draft_max",
+    "moe_cache",
+    "moe_cache_cpu_share",
 ];
 
 /// Settings keys the memory estimate depends on.
@@ -79,6 +83,10 @@ struct ModelTemplate {
     model_file: Option<String>,
     /// The model's default parameters as one line (ALK-US-0103), if it has any.
     parameters: Option<String>,
+    /// How many LoRA adapter layers the model carries (ALK-US-0153).
+    adapters: usize,
+    /// Whether the model carries a speculative drafter layer.
+    drafter: bool,
 }
 
 /// The estimate panel state.
@@ -233,6 +241,16 @@ impl ModelSettingsView {
                             .unwrap_or(false),
                         model_file: d.model_path.clone(),
                         parameters: default_parameters_line(&d.default_parameters),
+                        adapters: d
+                            .extra
+                            .get("adapters")
+                            .and_then(Value::as_u64)
+                            .map_or(0, |n| usize::try_from(n).unwrap_or(0)),
+                        drafter: d
+                            .extra
+                            .get("drafter")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
                     };
                 }
                 match doc {
@@ -1070,6 +1088,107 @@ impl ModelSettingsView {
             .child(self.thinking_row(p, cx))
     }
 
+    /// Adapters, drafter and MoE expert cache (ALK-US-0153, ADR 0009). The adapter and drafter
+    /// rows only appear when the model carries those layers: one click switches them, the
+    /// numbers are there for tuning.
+    fn speed_card(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let mut el = card(p)
+            .gap(px(space::S4))
+            .child(div().type_style(text::TITLE).child("Adapters and speed"));
+        if self.template.adapters > 0 {
+            el = el.child(self.adapter_row(p, cx)).child(
+                div().w(relative(0.5)).child(self.text_field(
+                    "lora_scale",
+                    "Adapter strength",
+                    p,
+                    cx,
+                )),
+            );
+        }
+        if self.template.drafter {
+            el = el
+                .child(self.tri_state(
+                    "draft",
+                    "Speculative drafter",
+                    "auto uses the drafter that came with the model: same output, faster",
+                    p,
+                    cx,
+                ))
+                .child(div().w(relative(0.5)).child(self.text_field(
+                    "draft_max",
+                    "Draft tokens per step",
+                    p,
+                    cx,
+                )));
+        }
+        el.child(
+            h_flex()
+                .gap(px(space::S4))
+                .child(div().flex_1().child(self.text_field(
+                    "moe_cache",
+                    "MoE expert cache (MiB or auto)",
+                    p,
+                    cx,
+                )))
+                .child(div().flex_1().child(self.text_field(
+                    "moe_cache_cpu_share",
+                    "CPU share of cache misses",
+                    p,
+                    cx,
+                ))),
+        )
+        .child(
+            div()
+                .type_style(text::CAPTION)
+                .text_color(c(p.text_muted))
+                .child(
+                    "MoE models on a GPU: experts stay in RAM and the hot ones are cached in \
+                     VRAM. `auto` needs the llama-cpp-unsloth engine.",
+                ),
+        )
+    }
+
+    /// One-click LoRA switch: `on` clears `lora_scale` (trained strength), `off` sets it to 0.
+    fn adapter_row(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        let off = self
+            .form
+            .as_ref()
+            .and_then(|f| f.effective("lora_scale"))
+            .and_then(|v| v.as_f64())
+            .is_some_and(|s| s <= 0.0);
+        let n = self.template.adapters;
+        let hint: SharedString = if n == 1 {
+            "this model carries a LoRA adapter".into()
+        } else {
+            format!("this model carries {n} LoRA adapters").into()
+        };
+        let segs = vec![
+            segment("lora-on", "on", !off, p).on_click(
+                cx.listener(|this, _, window, cx| this.choose("lora_scale", None, window, cx)),
+            ),
+            segment("lora-off", "off", off, p).on_click(cx.listener(|this, _, window, cx| {
+                this.choose("lora_scale", Some(Value::from(0.0)), window, cx);
+            })),
+        ];
+        h_flex()
+            .gap(px(space::S3))
+            .items_center()
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.0))
+                    .child(self.label_row("lora_scale", "LoRA adapter", p, cx))
+                    .child(
+                        div()
+                            .type_style(text::CAPTION)
+                            .text_color(c(p.text_muted))
+                            .child(hint),
+                    ),
+            )
+            .child(segmented(segs, p))
+    }
+
     fn sampling_card(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut grid = div().flex().flex_wrap().gap_y(px(space::S3));
         for (key, label) in [
@@ -1403,6 +1522,7 @@ impl Render for ModelSettingsView {
             .gap(px(space::S5))
             .overflow_y_scroll()
             .child(self.runtime_card(p, cx))
+            .child(self.speed_card(p, cx))
             .child(self.sampling_card(p, cx))
             .child(self.template_card(p, cx));
         let mut side = v_flex()
