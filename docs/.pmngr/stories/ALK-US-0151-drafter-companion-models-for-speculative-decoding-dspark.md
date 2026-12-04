@@ -2,7 +2,7 @@
 id: ALK-US-0151
 type: story
 title: Drafter companion models for speculative decoding (DSpark, draft GGUF)
-status: backlog
+status: in_review
 priority: high
 parent: ALK-EP-0005
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [engine, speculative, drafter]
 estimate: 5
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:25Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

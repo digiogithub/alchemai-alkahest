@@ -2,7 +2,7 @@
 id: ALK-US-0150
 type: story
 title: Inkling 2 Mini in the catalog (Unsloth mainline GGUFs, pi-adapted harness)
-status: backlog
+status: in_review
 priority: high
 parent: ALK-EP-0015
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [catalog, hf, inkling]
 estimate: 3
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:25Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

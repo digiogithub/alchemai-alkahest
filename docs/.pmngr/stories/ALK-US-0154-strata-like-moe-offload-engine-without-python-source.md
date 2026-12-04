@@ -2,7 +2,7 @@
 id: ALK-US-0154
 type: story
 title: "Strata-like MoE offload engine without Python: source analysis, design ADR, spike"
-status: backlog
+status: in_progress
 priority: high
 parent: ALK-EP-0011
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [engine, strata, performance, spike]
 estimate: 8
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:17Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

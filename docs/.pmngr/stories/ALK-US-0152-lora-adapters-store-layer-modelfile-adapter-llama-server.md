@@ -2,7 +2,7 @@
 id: ALK-US-0152
 type: story
 title: "LoRA adapters: store layer, Modelfile ADAPTER, llama-server --lora"
-status: backlog
+status: in_review
 priority: high
 parent: ALK-EP-0003
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [store, api, engine, lora]
 estimate: 5
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:25Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

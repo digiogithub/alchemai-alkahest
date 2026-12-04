@@ -2,7 +2,7 @@
 id: ALK-US-0147
 type: story
 title: Bump mainline llama.cpp recipe to the latest upstream release (Inkling 2 + DSpark)
-status: backlog
+status: in_review
 priority: high
 parent: ALK-EP-0010
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [recipes, engine, inkling]
 estimate: 2
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:25Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

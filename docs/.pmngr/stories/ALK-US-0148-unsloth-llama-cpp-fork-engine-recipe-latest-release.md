@@ -2,7 +2,7 @@
 id: ALK-US-0148
 type: story
 title: Unsloth llama.cpp fork engine recipe (latest release)
-status: backlog
+status: in_review
 priority: medium
 parent: ALK-EP-0010
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [recipes, engine, fork, inkling]
 estimate: 3
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:25Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

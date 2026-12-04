@@ -2,7 +2,7 @@
 id: ALK-US-0149
 type: story
 title: "vLLM recipe: commit-pinned nightly wheels (Inkling 2 Mini and runtime LoRA)"
-status: backlog
+status: in_progress
 priority: medium
 parent: ALK-EP-0010
 milestone: ALK-M-0004
@@ -10,7 +10,8 @@ author: mcp
 labels: [recipes, vllm, inkling, lora]
 estimate: 3
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:17Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description

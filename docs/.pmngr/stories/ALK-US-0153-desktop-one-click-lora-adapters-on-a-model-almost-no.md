@@ -2,7 +2,7 @@
 id: ALK-US-0153
 type: story
 title: "Desktop: one-click LoRA adapters on a model (almost no configuration)"
-status: backlog
+status: in_progress
 priority: high
 parent: ALK-EP-0013
 milestone: ALK-M-0005
@@ -10,7 +10,8 @@ author: mcp
 labels: [desktop, lora]
 estimate: 5
 created: 2026-12-04T20:51:05Z
-updated: 2026-12-04T20:51:05Z
+updated: 2026-12-04T21:27:17Z
+started: 2026-12-04T21:27:17Z
 ---
 
 ## Description
