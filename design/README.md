@@ -158,6 +158,16 @@ job / events APIs for the downloads strip.
   log scale 2k–128k with the model-card value marked, KV cache K and V types,
   GPU layers, parallel slots, batch size, threads, toggles (flash attention,
   tools, thinking, mmap).
+- Adapters and speed card (added 2026-12-04, ALK-US-0153, ADR 0009):
+  - LoRA adapter on/off segmented switch and adapter strength. Shown only when
+    the model carries adapters; `off` stores `lora_scale = 0`.
+  - Speculative drafter auto/on/off and draft tokens per step. Shown only when
+    the model carries a drafter.
+  - MoE expert cache (MiB or `auto`) and CPU share of cache misses, with a
+    one-line explanation.
+  Added to this snapshot in the repo; the master canvas still needs the same
+  section (the canvas belongs to another organisation and could not be edited
+  from the agent session).
 - Chat template card: From GGUF (jinja) / Ollama TEMPLATE / Custom, with the
   template in a code block.
 - Side column: memory estimate (weights + KV cache + compute buffers, stacked

@@ -108,6 +108,44 @@ a{color:#C9CDD1;text-decoration:none}a:hover{color:#E8E6E1}
           </div>
         </section>
 
+        <section style="background: #161A1D; border: 1px solid #2A3036; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-size: 16px; font-weight: 600">Adapters and speed</h2>
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 44px">
+            <span style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px">LoRA adapter</span><span style="font-size: 12px; color: #A7ADB3">this model carries a LoRA adapter (shown only when it does)</span></span>
+            <div style="display: inline-flex; padding: 3px; border-radius: 8px; background: #121518; border: 1px solid #2A3036">
+              <button type="button" style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: #E8E6E1; color: #0F1214; font: 600 12px 'Schibsted Grotesk', sans-serif">on</button>
+              <button type="button" style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: transparent; color: #C9CDD1; font: 500 12px 'Schibsted Grotesk', sans-serif">off</button>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #A7ADB3">Adapter strength
+              <input type="text" value="1.0" style="height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #343B42; background: #121518; color: #E8E6E1; font: 500 14px 'IBM Plex Mono', monospace">
+            </label>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; min-height: 44px">
+            <span style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 14px">Speculative drafter</span><span style="font-size: 12px; color: #A7ADB3">auto uses the drafter that came with the model: same output, faster (shown only when it has one)</span></span>
+            <div style="display: inline-flex; padding: 3px; border-radius: 8px; background: #121518; border: 1px solid #2A3036">
+              <button type="button" style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: #E8E6E1; color: #0F1214; font: 600 12px 'Schibsted Grotesk', sans-serif">auto</button>
+              <button type="button" style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: transparent; color: #C9CDD1; font: 500 12px 'Schibsted Grotesk', sans-serif">on</button>
+              <button type="button" style="height: 28px; padding: 0 12px; border-radius: 6px; border: none; background: transparent; color: #C9CDD1; font: 500 12px 'Schibsted Grotesk', sans-serif">off</button>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #A7ADB3">Draft tokens per step
+              <input type="text" value="" placeholder="auto (7, DSpark)" style="height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #343B42; background: #121518; color: #E8E6E1; font: 500 14px 'IBM Plex Mono', monospace">
+            </label>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #A7ADB3">MoE expert cache (MiB or auto)
+              <input type="text" value="8192" style="height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #343B42; background: #121518; color: #E8E6E1; font: 500 14px 'IBM Plex Mono', monospace">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #A7ADB3">CPU share of cache misses
+              <input type="text" value="" placeholder="0" style="height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #343B42; background: #121518; color: #E8E6E1; font: 500 14px 'IBM Plex Mono', monospace">
+            </label>
+          </div>
+          <span style="font-size: 12px; color: #7C848C">MoE models on a GPU: experts stay in RAM and the hot ones are cached in VRAM. <span style="font-family: 'IBM Plex Mono', monospace">auto</span> needs the llama-cpp-unsloth engine.</span>
+        </section>
+
         <section style="background: #161A1D; border: 1px solid #2A3036; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
           <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
             <h2 style="margin: 0; font-size: 16px; font-weight: 600; margin-right: auto">Chat template</h2>
