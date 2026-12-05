@@ -541,10 +541,19 @@ fn install(
     Ok(store.write_manifest(stored, &Manifest::new(config_desc, layers))?)
 }
 
+/// Catalog `params` keys that are Alkahest settings, not Ollama options: they feed the
+/// recommended layer only and stay out of the Ollama `params` layer.
+const ALKAHEST_ONLY_PARAMS: [&str; 2] = ["draft", "draft_max"];
+
 /// The catalog `params` table as Ollama's params JSON (`{"num_ctx": 8192, "stop": [...]}`).
 fn params_json(params: &toml::Table) -> serde_json::Map<String, serde_json::Value> {
     match serde_json::to_value(params) {
-        Ok(serde_json::Value::Object(m)) => m,
+        Ok(serde_json::Value::Object(mut m)) => {
+            for k in ALKAHEST_ONLY_PARAMS {
+                m.remove(k);
+            }
+            m
+        }
         _ => serde_json::Map::new(),
     }
 }
@@ -597,6 +606,8 @@ pub fn recommended(variant: &ModelVariant) -> Option<RecommendedLayer> {
         stop,
         engine: variant.engine.clone(),
         template,
+        draft: p.get("draft").and_then(toml::Value::as_bool),
+        draft_max: uint("draft_max").and_then(|v| u32::try_from(v).ok()),
         sources: vec!["catalog".to_string()],
         ..RecommendedLayer::default()
     };
@@ -694,6 +705,25 @@ auth = "b.example.org"
         assert_eq!(layer.template.as_deref(), Some("chatml"));
         let params = params_json(&variant(V).params);
         assert_eq!(params.get("mirostat"), Some(&serde_json::json!(2)));
+    }
+
+    #[test]
+    fn draft_is_a_recommended_setting_not_an_ollama_option() {
+        let with_draft = V.replace(
+            "mirostat = 2 }",
+            "mirostat = 2, draft = true, draft_max = 2 }",
+        );
+        let v = variant(&with_draft);
+        assert_eq!(recommended(&v).unwrap().draft, Some(true));
+        assert_eq!(recommended(&v).unwrap().to_settings(None).draft, Some(true));
+        let params = params_json(&v.params);
+        assert_eq!(
+            recommended(&v).unwrap().to_settings(None).draft_max,
+            Some(2)
+        );
+        assert!(!params.contains_key("draft") && !params.contains_key("draft_max"));
+        assert_eq!(params.get("mirostat"), Some(&serde_json::json!(2)));
+        assert_eq!(recommended(&variant(V)).unwrap().draft, None);
     }
 
     #[test]

@@ -64,7 +64,8 @@ async fn gguf_repo_falls_back_to_the_base_model() {
     assert_eq!(p.sampling.top_p, Some(0.95));
     assert_eq!(p.sampling.top_k, Some(20));
     assert_eq!(p.sampling.min_p, Some(0.0));
-    assert_eq!(p.context_length, Some(40_960));
+    // Trained 40,960, capped at METADATA_CONTEXT_CAP (ALK-US-0163).
+    assert_eq!(p.context_length, Some(alkahest_hf::METADATA_CONTEXT_CAP));
     assert!(p.sources.contains(&ParamSource::GenerationConfig));
     assert!(p.sources.contains(&ParamSource::ModelCard));
     assert!(p.sources.contains(&ParamSource::Metadata));

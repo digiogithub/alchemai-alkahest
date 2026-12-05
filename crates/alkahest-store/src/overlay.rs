@@ -519,6 +519,13 @@ pub struct RecommendedLayer {
     /// Jinja text (git catalog `template` / `template_text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
+    /// Speculative decoding the publisher recommends (git catalog `params.draft`), for
+    /// example a model whose embedded MTP head pays for its context; a user overlay still wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<bool>,
+    /// Maximum drafted tokens per step the publisher recommends (git catalog `params.draft_max`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_max: Option<u32>,
     /// Where the advice came from (`generation_config`, `model_card`, `metadata`, `catalog`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
@@ -551,6 +558,8 @@ impl RecommendedLayer {
             stop: self.stop.clone(),
             engine: self.engine.clone(),
             template: self.template.clone(),
+            draft: self.draft,
+            draft_max: self.draft_max,
             ..ModelSettings::default()
         }
     }

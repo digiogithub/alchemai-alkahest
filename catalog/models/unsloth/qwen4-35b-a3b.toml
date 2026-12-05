@@ -8,7 +8,9 @@
 # multi-token-prediction head, shard 2 the engram (`per_layer_token_embd`, 11.5 GB at IQ4_NL). llama.cpp
 # (b12995, which includes the qwen4 support of PR #33626) reads the engram lazily from disk, so it costs
 # disk and page cache, not committed RAM or VRAM; Alkahest's estimate does not charge it.
-# `draft = true` drafts with the embedded MTP head (`--spec-type draft-mtp`); `reasoning_effort` sets the
+# Every variant recommends `draft = true, draft_max = 2`: llama.cpp drafts with the embedded MTP head
+# (`--spec-type draft-mtp`); measured on an RTX 4000 Ada at 46-52 t/s against 41-42 t/s without it
+# (`alkahest config model <m> set draft=off` turns it off). `reasoning_effort` sets the
 # default effort (Qwen4: xhigh, high = default, low, off). Sampling values are the model card's
 # thinking-mode defaults. The chat template is the one embedded in the GGUF. Every variant carries the
 # F16 vision projector.
@@ -23,7 +25,7 @@ tag = "ud-q4_k_xl"
 format = "gguf"
 quant = "UD-Q4_K_XL"
 engine = "llama-cpp"
-params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0, draft = true, draft_max = 2 }
 [[variants.files]]
 kind = "model"
 url = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
@@ -48,7 +50,7 @@ tag = "ud-iq4_xs"
 format = "gguf"
 quant = "UD-IQ4_XS"
 engine = "llama-cpp"
-params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0, draft = true, draft_max = 2 }
 [[variants.files]]
 kind = "model"
 url = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
@@ -73,7 +75,7 @@ tag = "ud-q3_k_xl"
 format = "gguf"
 quant = "UD-Q3_K_XL"
 engine = "llama-cpp"
-params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0, draft = true, draft_max = 2 }
 [[variants.files]]
 kind = "model"
 url = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf"
@@ -98,7 +100,7 @@ tag = "ud-q2_k_xl"
 format = "gguf"
 quant = "UD-Q2_K_XL"
 engine = "llama-cpp"
-params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0, draft = true, draft_max = 2 }
 [[variants.files]]
 kind = "model"
 url = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf"
@@ -123,7 +125,7 @@ tag = "ud-q5_k_xl"
 format = "gguf"
 quant = "UD-Q5_K_XL"
 engine = "llama-cpp"
-params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0 }
+params = { num_ctx = 32768, temperature = 1.0, top_p = 0.95, top_k = 20, min_p = 0.0, presence_penalty = 0.0, repeat_penalty = 1.0, draft = true, draft_max = 2 }
 [[variants.files]]
 kind = "model"
 url = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf"

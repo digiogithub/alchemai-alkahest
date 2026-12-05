@@ -109,5 +109,5 @@ size = 5922
 
 [[files]]
 path = "models/unsloth/qwen4-35b-a3b.toml"
-sha256 = "b403b5a35df95ad5f85b9c5bfe924d2090121e157e22723c0c498184cb5707c9"
-size = 7593
+sha256 = "40260c668be6b14fa7b0676b39968aaea3be551f272c60630472e45ac577701f"
+size = 7921

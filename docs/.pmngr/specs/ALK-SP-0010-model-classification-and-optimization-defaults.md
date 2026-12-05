@@ -5,7 +5,7 @@ title: Model classification and optimization defaults
 status: backlog
 labels: [gguf, config]
 created: 2026-10-16T22:37:40Z
-updated: 2026-10-17T04:33:07Z
+updated: 2026-12-05T18:47:32Z
 requirements:
   R1:
     status: backlog
@@ -37,10 +37,12 @@ requirements:
     trace:
       code:
         - crates/alkahest-hf/src/recommended.rs#RecommendedParams
+        - crates/alkahest-hf/src/recommended.rs#METADATA_CONTEXT_CAP
         - crates/alkahest-hf/src/client.rs#HfClient
         - crates/alkahest-desktop/src/model_settings.rs#recommended_settings
       tests:
         - crates/alkahest-hf/src/recommended.rs#sampling_defaults_match_the_qwen3_card
+        - crates/alkahest-hf/src/recommended.rs#trained_context_is_capped_but_card_advice_is_kept
         - crates/alkahest-hf/tests/recommended.rs#gguf_repo_falls_back_to_the_base_model
         - crates/alkahest-desktop/src/model_settings.rs#sampling_defaults
   R4:
@@ -92,11 +94,15 @@ The system SHALL derive trained context length, chat template, tool-call support
 
 ### ALK-SP-0010.R3 — Recommended parameters from model cards
 
-WHEN a model comes from Hugging Face, the system SHALL read `generation_config.json` and recommended settings from the model card and store them as the model's recommended defaults.
+WHEN a model comes from Hugging Face, the system SHALL read `generation_config.json` and recommended settings from the model card and store them as the model's recommended defaults. WHEN the card recommends no context length, the recommended context SHALL be the trained context capped at 32,768 tokens (`METADATA_CONTEXT_CAP`, ALK-US-0163).
 
 #### Scenario: sampling defaults
 - **WHEN** a Qwen3 GGUF is pulled
 - **THEN** temperature, top_p, top_k and min_p defaults match the card
+
+#### Scenario: trained context capped
+- **WHEN** a GGUF trained for 1,048,576 tokens is pulled and its card recommends no context
+- **THEN** the recommended context length is 32,768, and a context the card recommends is kept as stated
 
 ### ALK-SP-0010.R4 — Configuration overlay and precedence
 

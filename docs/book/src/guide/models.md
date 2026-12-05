@@ -162,7 +162,9 @@ alkahest config model llama3.2:3b unset num_ctx
 ```
 
 Precedence, highest first: the request, the model's own settings, the recommended defaults
-stored when the model was pulled (from the model card), the global configuration. `show` prints
+stored when the model was pulled (from the model card), the global configuration. When a
+Hugging Face card recommends no context length, the recommended context is the model's trained
+context capped at 32,768 tokens; set `num_ctx` to run longer. `show` prints
 the layer each value came from. Model settings survive `rm` followed by `pull`. The settings
 file of a model is plain TOML; `config model <model> path` prints where it is.
 

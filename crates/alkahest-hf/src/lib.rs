@@ -41,7 +41,7 @@ pub use gguf::{
     is_lora, is_mmproj, is_mtp_sidecar, lora_files, mmproj_files, pick_drafter, pick_mmproj,
     pick_variant, strip_dynamic,
 };
-pub use recommended::{ParamSource, RecommendedParams, SamplingParams};
+pub use recommended::{METADATA_CONTEXT_CAP, ParamSource, RecommendedParams, SamplingParams};
 pub use token::{
     KEYRING_SERVICE, KEYRING_USER, KeyringStore, Token, TokenStore, resolve_endpoint, resolve_token,
 };

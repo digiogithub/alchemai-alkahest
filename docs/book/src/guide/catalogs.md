@@ -119,7 +119,9 @@ alkahest pull alkahest/acme/assistant --catalog official     # take the entry fr
   defaults, so `alkahest run` and the server use them; your own
   `alkahest config model <name> set ...` still wins. The manifest also records them, with the
   catalog name and commit, in an `application/vnd.alkahest.config.v1+json` layer, and the
-  parameters as an Ollama `params` layer that `alkahest show` prints. A Go `template_text` is
+  parameters as an Ollama `params` layer that `alkahest show` prints. `draft` and `draft_max`
+  (speculative decoding, for example with an embedded MTP head) are Alkahest settings: they
+  become recommended defaults but stay out of the Ollama `params` layer. A Go `template_text` is
   stored as the Ollama `TEMPLATE` layer.
 - **Listing.** `alkahest ls` shows the model under its `alkahest/...` name, so its origin is
   visible at a glance. `alkahest rm` and `cp` work as for any other model.

@@ -23,6 +23,13 @@ use serde_json::Value;
 
 use crate::card::ModelCard;
 
+/// Largest context taken from the trained length when the card recommends none (ALK-US-0163).
+///
+/// Trained contexts reach 1M tokens (Qwen4); a KV cache that size pushes the weights off the
+/// GPU and cuts generation speed by three to four times. 32k matches the curated catalog
+/// entries; a user override of `context_length` still wins.
+pub const METADATA_CONTEXT_CAP: u64 = 32_768;
+
 /// Sampling parameters; every field is optional because sources rarely state all of them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SamplingParams {
@@ -297,13 +304,14 @@ impl RecommendedParams {
     }
 
     /// Records the trained context length (GGUF `general`/`<arch>.context_length` or the Hub's
-    /// `gguf.context_length`) as the fallback context length.
+    /// `gguf.context_length`) as the fallback context length, capped at
+    /// [`METADATA_CONTEXT_CAP`]. A context the model card recommends is kept as stated.
     #[must_use]
     pub fn with_trained_context(mut self, trained: Option<u64>) -> Self {
         if self.context_length.is_none()
             && let Some(n) = trained.filter(|n| *n > 0)
         {
-            self.context_length = Some(n);
+            self.context_length = Some(n.min(METADATA_CONTEXT_CAP));
             self.sources.push(ParamSource::Metadata);
         }
         self
@@ -446,11 +454,25 @@ To achieve optimal performance, we recommend the following settings:\n\n\
         assert_eq!(p.sampling.temperature, Some(0.6));
         assert_eq!(p.sampling.top_p, Some(0.9));
         assert_eq!(p.sampling.top_k, None);
-        assert_eq!(p.context_length, Some(131_072));
+        assert_eq!(p.context_length, Some(METADATA_CONTEXT_CAP));
         assert_eq!(
             p.sources,
             [ParamSource::GenerationConfig, ParamSource::Metadata]
         );
+    }
+
+    #[test]
+    fn trained_context_is_capped_but_card_advice_is_kept() {
+        let small = RecommendedParams::default().with_trained_context(Some(8192));
+        assert_eq!(small.context_length, Some(8192));
+        let huge = RecommendedParams::default().with_trained_context(Some(1_048_576));
+        assert_eq!(huge.context_length, Some(METADATA_CONTEXT_CAP));
+        let card = RecommendedParams {
+            context_length: Some(262_144),
+            ..RecommendedParams::default()
+        }
+        .with_trained_context(Some(1_048_576));
+        assert_eq!(card.context_length, Some(262_144));
     }
 
     #[test]
