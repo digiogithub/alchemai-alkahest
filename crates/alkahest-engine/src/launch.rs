@@ -59,11 +59,19 @@ pub struct LaunchRequest {
     /// vLLM claims `fraction * total VRAM` at start whatever the model needs, so the scheduler
     /// sets it from its estimate; `None` leaves vLLM's own default (0.9).
     pub gpu_memory_utilization: Option<f64>,
-    /// llama.cpp: VRAM in MiB that `--fit` must leave free when it places an automatic
-    /// offload (`--fit-target`). The scheduler sets it so llama.cpp, which measures the real
-    /// allocation, stays inside Alkahest's budget and leaves room for what it cannot measure
-    /// (a block drafter); `None` keeps llama.cpp's default margin.
+    /// VRAM in MiB the engine must leave free. llama.cpp: the margin `--fit` keeps when it
+    /// places an automatic offload (`--fit-target`); the scheduler sets it so llama.cpp, which
+    /// measures the real allocation, stays inside Alkahest's budget and leaves room for what it
+    /// cannot measure (a block drafter); `None` keeps llama.cpp's default margin. Strata:
+    /// `--vram-reserve-mib`, which stops its K/V cache from growing into VRAM Alkahest did
+    /// not grant.
     pub fit_target_mib: Option<u64>,
+    /// Strata: bytes of expert weights to keep on the GPU (`--vram-experts-gb`), computed by
+    /// the scheduler from the VRAM budget; `None` lets the engine place them itself.
+    pub vram_experts_bytes: Option<u64>,
+    /// Digest of the weights file (`sha256:...`), when known: the key of per-model caches
+    /// engines keep outside the stores (Strata's exported tokenizer).
+    pub weights_digest: Option<String>,
     /// vLLM: GPUs to shard the model over (`--tensor-parallel-size`); `None` or 1 is one GPU.
     pub tensor_parallel_size: Option<u32>,
     /// Address the engine binds; always loopback, the API server is the only client.
@@ -98,6 +106,8 @@ impl LaunchRequest {
             builtin_template: None,
             gpu_memory_utilization: None,
             fit_target_mib: None,
+            vram_experts_bytes: None,
+            weights_digest: None,
             tensor_parallel_size: None,
             host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 0,
@@ -149,6 +159,12 @@ impl LaunchRequest {
             builtin_template: None,
             gpu_memory_utilization: None,
             fit_target_mib: None,
+            vram_experts_bytes: None,
+            weights_digest: entry
+                .entry
+                .manifest
+                .model_layer()
+                .map(|d| d.digest.to_string()),
             tensor_parallel_size: None,
             host: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port,

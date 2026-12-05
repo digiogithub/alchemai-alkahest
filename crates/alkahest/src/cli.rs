@@ -114,6 +114,10 @@ pub struct StrataBridgeArgs {
     /// The `tokenizer.hf.json` exported with `strata-inkling --export-tokenizer`.
     #[arg(long, value_name = "FILE")]
     pub tokenizer: PathBuf,
+    /// When the tokenizer (or the template next to it) is missing, export both from this model
+    /// with `<engine> --export-tokenizer MODEL <dir of --tokenizer>` first.
+    #[arg(long, value_name = "MODEL")]
+    pub export_from: Option<PathBuf>,
     /// Chat template; default: `chat_template.jinja` next to the tokenizer.
     #[arg(long, value_name = "FILE")]
     pub template: Option<PathBuf>,

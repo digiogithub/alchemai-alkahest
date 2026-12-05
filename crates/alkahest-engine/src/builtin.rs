@@ -1,6 +1,6 @@
 //! The built-in engines: one adapter per [`EngineId`], each in its own module
 //! ([`crate::llama_cpp`], [`crate::vllm`], [`crate::whisper_cpp`], [`crate::sd_cpp`],
-//! [`crate::ptts`]).
+//! [`crate::ptts`], [`crate::strata`]).
 //! [`crate::EngineRegistry::register`] replaces any of them, which is how tests and future
 //! adapters plug in.
 
@@ -10,6 +10,7 @@ use crate::engine::Engine;
 use crate::llama_cpp::LlamaCppEngine;
 pub use crate::ptts::PttsEngine;
 pub use crate::sd_cpp::StableDiffusionCppEngine;
+pub use crate::strata::StrataEngine;
 pub use crate::vllm::VllmEngine;
 pub use crate::whisper_cpp::WhisperCppEngine;
 
@@ -22,5 +23,6 @@ pub fn builtin_engines() -> Vec<Arc<dyn Engine>> {
         Arc::new(WhisperCppEngine::new()),
         Arc::new(StableDiffusionCppEngine),
         Arc::new(PttsEngine),
+        Arc::new(StrataEngine::new()),
     ]
 }

@@ -28,17 +28,22 @@ pub enum EngineId {
     /// Gradium `ptts-openai-server` (Phonon text to speech).
     #[serde(rename = "ptts-openai-server")]
     PttsOpenAiServer,
+    /// Strata `strata-inkling` (ADR 0009): MoE serving with experts tiered over VRAM and RAM,
+    /// run behind Alkahest's llama-server compatible bridge (`alkahest __strata-bridge`).
+    /// Opt-in only: never chosen by the automatic rule.
+    Strata,
 }
 
 impl EngineId {
     /// Every known engine, in display order.
-    pub const ALL: [EngineId; 6] = [
+    pub const ALL: [EngineId; 7] = [
         EngineId::LlamaCpp,
         EngineId::PrismLlamaCpp,
         EngineId::Vllm,
         EngineId::WhisperCpp,
         EngineId::StableDiffusionCpp,
         EngineId::PttsOpenAiServer,
+        EngineId::Strata,
     ];
 
     /// Stable string id.
@@ -50,6 +55,7 @@ impl EngineId {
             EngineId::WhisperCpp => "whisper-cpp",
             EngineId::StableDiffusionCpp => "stable-diffusion-cpp",
             EngineId::PttsOpenAiServer => "ptts-openai-server",
+            EngineId::Strata => "strata",
         }
     }
 
@@ -61,6 +67,7 @@ impl EngineId {
             EngineId::WhisperCpp => &["whisper-server"],
             EngineId::StableDiffusionCpp => &["sd-server"],
             EngineId::PttsOpenAiServer => &["ptts-openai-server"],
+            EngineId::Strata => &["strata-inkling"],
         }
     }
 

@@ -209,6 +209,10 @@ fn builtin_recipes_all_parse_and_have_a_cpu_variant() {
         if all.iter().filter(|r| r.id == id).all(|r| r.venv.is_some()) {
             continue;
         }
+        // Strata streams MoE experts from host RAM to a GPU; it has no CPU build at all.
+        if id == "strata" {
+            continue;
+        }
         assert!(
             all.iter().any(|r| r.id == id && r.variant == "cpu"),
             "{id} has no cpu variant"

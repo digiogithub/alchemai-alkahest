@@ -82,6 +82,11 @@ impl EngineRegistry {
     ) -> Self {
         let locator = Arc::new(crate::locator::FsLocator::from_config(config, paths));
         let mut r = Self::with_builtin_engines(locator).with_recipes(recipes.clone());
+        // Strata's exported tokenizers live in Alkahest's cache, never next to the weights.
+        r.register(Arc::new(
+            crate::strata::StrataEngine::new()
+                .with_tokenizer_cache(paths.cache_dir.join("strata").join("tokenizers")),
+        ));
         if config.engines.auto_install {
             let fetch = alkahest_fetch::FetchConfig {
                 max_bytes_per_sec: config.pull.bandwidth_cap(),

@@ -48,6 +48,11 @@ sha256 = "91c2f68ef61d9cac5e31511035959796e60c872fd8d5c483f407332294a8d70d"
 size = 7511
 
 [[files]]
+path = "engines/strata.toml"
+sha256 = "b961b42229055c759ddbdd5dbe1c0c7c7e1ddca3d0521b8d6d328b21b53567ad"
+size = 3682
+
+[[files]]
 path = "engines/vllm-nightly.toml"
 sha256 = "499d5fc2b8ceb370d86170f9247b1d05c5a9383687d8939dd8b3069464c66bc5"
 size = 1949
@@ -94,8 +99,8 @@ size = 1590
 
 [[files]]
 path = "models/unsloth/inkling-2-mini.toml"
-sha256 = "5185d87207ea17cb35b15ce7e869283b631975c739b41a087ef944298c33db0b"
-size = 8234
+sha256 = "a3c4a691c323559c49faf07c701c42b5cc21aaeeac3f236c30bf3690137075ef"
+size = 9241
 
 [[files]]
 path = "models/unsloth/qwen3.8-27b.toml"

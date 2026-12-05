@@ -477,6 +477,10 @@ const ENGINE_LICENSES: &[(&str, &str)] = &[
         "ptts-openai-server",
         include_str!("../../../packaging/licenses/ptts-openai-server.txt"),
     ),
+    (
+        "strata",
+        include_str!("../../../packaging/licenses/strata.txt"),
+    ),
 ];
 
 /// The licence text of the built-in engine `id`, if it is one of the shipped recipes.

@@ -10,13 +10,14 @@
 //! `alkahest_engine::EngineId::from_str` share one definition.
 
 /// Canonical ids of the built-in engines, in display order.
-pub const BUILTIN_ENGINE_IDS: [&str; 6] = [
+pub const BUILTIN_ENGINE_IDS: [&str; 7] = [
     "llama-cpp",
     "prism-llama-cpp",
     "vllm",
     "whisper-cpp",
     "stable-diffusion-cpp",
     "ptts-openai-server",
+    "strata",
 ];
 
 /// Spellings users type for the built-in engines, mapped to the canonical id. The keys are in
@@ -42,6 +43,8 @@ const ALIASES: &[(&str, &str)] = &[
     ("ptts-openai-server", "ptts-openai-server"),
     ("ptts", "ptts-openai-server"),
     ("phonon", "ptts-openai-server"),
+    ("strata", "strata"),
+    ("strata-inkling", "strata"),
 ];
 
 /// The form engine names are compared in: trimmed, lower case, `_` and `.` read as `-`

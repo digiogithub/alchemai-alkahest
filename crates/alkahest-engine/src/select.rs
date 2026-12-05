@@ -14,6 +14,12 @@
 //! the built-in ids are resolved by the caller ([`select_engine_with`]), which knows the
 //! recipes and the installed forks.
 //!
+//! Strata (ALK-US-0154, ADR 0009) is never chosen by the rule either: a model runs on it only
+//! when its `engine` setting says `strata`, set by hand or by a catalog variant's `engine`
+//! (which pull records as the recommended `engine`). Strata is only faster when most of a MoE
+//! model's experts do not fit in VRAM, and the automatic choice for that case (open question 1
+//! of the ALK-US-0154 plan) waits for a calibrated threshold.
+//!
 //! The rule mirrors `alkahest_store::ModelInfo::default_engine` (shown in `alkahest ls`); a
 //! test keeps the two in agreement.
 
@@ -276,6 +282,8 @@ fn default_preferred(engine: EngineId, pin: Option<&str>) -> Option<String> {
     (engine == EngineId::PrismLlamaCpp && pin.is_none()).then(|| PRISM_PIN.to_string())
 }
 
+/// The automatic rule. It never returns [`EngineId::Strata`] (opt-in only, see the module
+/// documentation) nor a fork engine.
 fn automatic(req: &LaunchRequest) -> (EngineId, SelectionReason) {
     // Generation kinds come before the format rule: a single-file safetensors diffusion
     // checkpoint is stable-diffusion.cpp's, not vLLM's.
@@ -323,6 +331,38 @@ mod tests {
             parse_engine_setting("ollama"),
             Err(EngineError::UnknownEngine { .. })
         ));
+    }
+
+    #[test]
+    fn strata_is_selected_only_when_requested() {
+        let platform = Platform {
+            os: Os::Linux,
+            aarch64: false,
+            accelerator: Accelerator::Cuda {
+                major: 13,
+                minor: 0,
+            },
+        };
+        let mut req = LaunchRequest::new("m", "/m.gguf", ModelFormat::Gguf, ModelKind::Chat);
+        req.quantization = Some("UD-Q4_K_XL".into());
+        for kind in [ModelKind::Chat, ModelKind::Vision, ModelKind::Completion] {
+            req.kind = kind;
+            assert_ne!(
+                select_engine(&req, &platform).unwrap().engine,
+                EngineId::Strata
+            );
+        }
+        req.kind = ModelKind::Chat;
+        req.settings.engine = Some("strata".into());
+        let c = select_engine(&req, &platform).unwrap();
+        assert_eq!(c.engine, EngineId::Strata);
+        assert_eq!(c.reason, SelectionReason::Override);
+        assert!(c.fork.is_none() && c.preferred_version.is_none());
+        req.settings.engine = Some("strata@0.1.73".into());
+        assert_eq!(
+            select_engine(&req, &platform).unwrap().pin.as_deref(),
+            Some("0.1.73")
+        );
     }
 
     #[test]

@@ -1,0 +1,79 @@
+# Engine recipe: Strata `strata-inkling` (ALK-US-0154, ADR 0009), MoE serving with the experts
+# tiered over VRAM and RAM. Alkahest runs it behind its own llama-server compatible bridge
+# (`alkahest __strata-bridge`); it is opt-in only (a model's `engine = "strata"` setting or a
+# catalog variant with `engine = "strata"`), never chosen automatically.
+#
+# Pinned to the engine package 0.1.73 (commit 5fc48465d8f7, CUDA archs 75;80;86;89;120), hosted on
+# release tag v0.2.25 of github.com/Niko1221/Strata.
+#
+# Trust chain (verified in the P0 spike, docs/research/strata-p0-spike.md, 2026-12-04): the update
+# feed `strata-feed.json` of release v0.2.27, sequence 144, is signed with Ed25519 key id
+# 5d1bc23abbeffd0d (KjnXZB0T1r3dmBNot8h+c4rTicRtllg1LH9fUlTw4ZY=). Its signature covers the sha256
+# values below. For the cuda13 archive the spike also checked the signed `engine-component.json`
+# manifest and all 12 per-file sha256 values. Alkahest verifies the archive sha256 on install.
+#
+# libgomp (product owner decision of 2026-12-04, #2881): the Linux packages bundle `libgomp.so.1`
+# (GPL-3.0 with the GCC runtime exception). Alkahest does not redistribute it: `exclude` drops it
+# and its licence files after unpacking, and the system libgomp (GCC runtime, present on every glibc
+# distribution with GCC) is used instead; `ldd` resolves it there (verified in the spike).
+#
+# The archives have no wrapper directory. `strata-inkling` has RUNPATH=$ORIGIN and sits next to
+# the bundled cuBLAS / cuBLASLt / cudart (`libcublas.so.13`, `libcublasLt.so.13`,
+# `libcudart.so.13` in the cuda13 package); `library_dirs = ["."]` also puts that directory first
+# on the library path of the bridge and the engine.
+#
+# Variants:
+#   cuda12.9  Linux x86_64, needs an NVIDIA driver >= 575.51.
+#   cuda13.0  Linux x86_64, needs an NVIDIA driver >= 580.65.
+#   metal     macOS Apple Silicon.
+
+id = "strata"
+version = "0.1.73"
+description = "Strata strata-inkling (MoE experts tiered over VRAM and RAM; Inkling 2 models)"
+license = "MIT"
+homepage = "https://github.com/Niko1221/Strata"
+executable = "strata-inkling"
+library_dirs = ["."]
+
+
+[variants."cuda12.9"]
+accelerator = "cuda"
+cuda = "12.9"
+notes = "Bundles cuBLAS and cudart; needs an NVIDIA driver >= 575.51 and the system libgomp (GCC runtime)."
+[[variants."cuda12.9".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/Niko1221/Strata/releases/download/v0.2.25/strata-inkling-0.1.73-linux-x86_64-cuda-cuda12.tar.gz"
+sha256 = "3253833b3302480619dea38feefcd236f2cfe2b1bbb3edbae242330b59e1df93"
+size = 667986515
+format = "tar.gz"
+strip_components = 0
+exclude = ["libgomp.so.1", "licenses/GPL-3.txt", "licenses/libgomp.txt", "licenses/libgomp-copyright.txt"]
+
+
+[variants."cuda13.0"]
+accelerator = "cuda"
+cuda = "13.0"
+notes = "Bundles cuBLAS and cudart; needs an NVIDIA driver >= 580.65 and the system libgomp (GCC runtime)."
+[[variants."cuda13.0".assets]]
+os = "linux"
+arch = "x86_64"
+url = "https://github.com/Niko1221/Strata/releases/download/v0.2.25/strata-inkling-0.1.73-linux-x86_64-cuda-cuda13.tar.gz"
+sha256 = "80ada2c5b61606b2e2d655181b4eabada15b63e38989e840ecd59ba26a1107f4"
+size = 467402705
+format = "tar.gz"
+strip_components = 0
+exclude = ["libgomp.so.1", "licenses/GPL-3.txt", "licenses/libgomp.txt", "licenses/libgomp-copyright.txt"]
+
+
+[variants."metal"]
+accelerator = "metal"
+notes = "macOS Apple Silicon."
+[[variants."metal".assets]]
+os = "macos"
+arch = "aarch64"
+url = "https://github.com/Niko1221/Strata/releases/download/v0.2.25/strata-inkling-0.1.73-macos-arm64-metal.tar.gz"
+sha256 = "7329a34219d9557ba54ea1342b647e29ae6179691ddd4fde2aeb57aba0ad9cd7"
+size = 1073824
+format = "tar.gz"
+strip_components = 0

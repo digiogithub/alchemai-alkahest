@@ -6,8 +6,8 @@
 //! * [`EngineRegistry`]: [`EngineId`] to implementation, plus an [`EngineLocator`] that finds
 //!   installed binaries ([`FsLocator`] over the engines directory, configuration overrides
 //!   and `PATH`; ALK-SP-0003.R5).
-//! * [`builtin`]: the built-in adapters for llama.cpp (mainline and PrismML), vLLM, whisper.cpp and
-//!   stable-diffusion.cpp.
+//! * [`builtin`]: the built-in adapters for llama.cpp (mainline and PrismML), vLLM, whisper.cpp,
+//!   stable-diffusion.cpp, `ptts-openai-server` and Strata ([`strata`]).
 //! * [`select`]: which engine runs a model (ALK-SP-0003.R2), [`EngineRegistry::plan`].
 //! * [`supervisor`]: spawning, health polling, log capture, crash detection and stopping of
 //!   engine processes ([`launch`], [`EngineHandle`]; ALK-SP-0004.R6).
@@ -25,6 +25,7 @@ pub mod ptts;
 pub mod registry;
 pub mod sd_cpp;
 pub mod select;
+pub mod strata;
 pub mod supervisor;
 pub mod vllm;
 pub mod whisper_cpp;
@@ -48,6 +49,7 @@ pub use select::{
     EngineChoice, EngineResolver, Os, PRISM_PIN, Platform, SelectionReason, builtin_resolver,
     parse_engine_setting, parse_engine_setting_with, select_engine, select_engine_with,
 };
+pub use strata::{STRATA_DEFAULT_CONTEXT, StrataEngine};
 pub use supervisor::ledger::{LedgerEntry, ProcessLedger, SweepReport};
 pub use supervisor::logs::{LogBuffer, LogLine, Stream};
 pub use supervisor::restart::{RestartDecision, RestartPolicy, RestartTracker};

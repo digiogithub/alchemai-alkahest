@@ -34,6 +34,7 @@ const ASSET: Shape = Shape::Table(&[
     ("size", Shape::Leaf),
     ("format", Shape::Leaf),
     ("strip_components", Shape::Leaf),
+    ("exclude", Shape::Leaf),
 ]);
 
 const COMPANION: Shape = Shape::Table(&[

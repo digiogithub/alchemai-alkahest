@@ -11,6 +11,8 @@ rules, clean shutdown, no orphans). Engines are installed from **recipes**.
 | `vllm` | safetensors snapshots | Linux with NVIDIA, experimental on Apple Silicon; a Python virtual environment |
 | `whisper-cpp` | speech-to-text (`/v1/audio/transcriptions`) | upstream publishes no binaries, so it builds from source |
 | `stable-diffusion-cpp` | image generation (`/v1/images/generations`) | prebuilt for most platforms |
+| `ptts-openai-server` | text-to-speech (`/v1/audio/speech`) | Phonon; built from source with Cargo |
+| `strata` | Inkling 2 MoE models, chat only | opt-in; experts tiered over VRAM and RAM ([below](#strata-moe-models-that-do-not-fit-in-vram)) |
 
 Next to these, recipes can define [fork engines](#fork-engines): performance forks of llama.cpp
 (or of another engine) that install side by side with mainline and run only for the models
@@ -34,8 +36,10 @@ Alkahest chooses; you only override. In order:
 4. `PQ2_0` and `PTQ1_0` quantisations run on the PrismML fork;
 5. every other GGUF runs on mainline llama.cpp.
 
-Rules 2 to 5 only ever pick the built-in engines above. A [fork engine](#fork-engines) runs a
-model only when that model's `engine` setting names it.
+Rules 2 to 5 only ever pick the built-in engines above, and never `strata`. A
+[fork engine](#fork-engines) or [Strata](#strata-moe-models-that-do-not-fit-in-vram) runs a
+model only when that model's `engine` setting names it (set by hand, or by a catalog variant
+that names the engine).
 
 If the engine a model needs is missing, the request fails with the exact command that installs
 it (`alkahest engines install prism-llama-cpp`). Set `engines.auto_install = true` to let the
@@ -114,6 +118,52 @@ alkahest run <that model> "Hello"
 
 A newer fork build is used when the tested one is not installed; pin it strictly with
 `engine=prism-llama-cpp@<version>`.
+
+## Strata: MoE models that do not fit in VRAM
+
+[Strata](https://github.com/Niko1221/Strata) (`strata-inkling`, MIT) serves Inkling 2
+mixture-of-experts models with the experts split between VRAM and RAM by the engine itself. It
+pays off when most of a model's experts cannot stay on the GPU. Measured with Inkling 2 Mini
+UD-Q4_K_XL (17.6 GB) on a 20 GiB RTX 4000 Ada, generation in tokens/s:
+
+| VRAM used | llama.cpp `--fit` | Strata |
+|---|---|---|
+| about 15 GB | **35.1** | 33.2 |
+| about 10 to 12 GB | 9.5 | **29.0** (and 4x the prompt speed) |
+| the whole model fits | **42.9** (50.1 with the DSpark drafter) | 36.0 |
+
+So keep llama.cpp when the model fits or nearly fits, and use Strata on smaller cards. Strata is
+never chosen automatically; a model opts in:
+
+```sh
+alkahest engines install strata                                # cuda12.9, cuda13.0 or metal
+alkahest pull alkahest/unsloth/inkling-2-mini:ud-q4_k_xl-strata # same file as ud-q4_k_xl
+alkahest run alkahest/unsloth/inkling-2-mini:ud-q4_k_xl-strata "Hello"
+# or, for a model you already have:
+alkahest config model <m> set engine=strata
+```
+
+The Linux packages bundle cuBLAS and cudart (driver 575.51 or newer for `cuda12.9`, 580.65 for
+`cuda13.0`) and use the system's `libgomp` (the GCC runtime, present on any glibc distribution
+with GCC); Alkahest does not install the GPL-licensed copy the package ships.
+
+How it runs: Alkahest starts its own bridge (`alkahest __strata-bridge`), which starts
+`strata-inkling`, renders and tokenizes prompts and answers in llama-server's dialect, so the
+OpenAI, Anthropic and Ollama endpoints work unchanged. On the first load of a model the engine
+exports its tokenizer into `<cache dir>/strata/tokenizers/<weights digest>/` (a few seconds).
+Loading the weights and filling the expert tiers can take minutes; the load timeout is 15
+minutes.
+
+Memory: Alkahest grants the model its usual share of the free VRAM and passes
+`--vram-experts-gb` so that the non-expert weights, the expert cap and Strata's runtime fit in
+it (the rest of the experts stay in RAM), plus `--vram-reserve-mib` so its K/V cache does not
+grow past that share. The context defaults to 131072 tokens; the K/V cache beyond what fits on
+the GPU lives in host RAM. The `moe_cache` setting (MiB) sets the expert cap by hand.
+
+What works: chat, reasoning (`reasoning_effort`, thinking on or off), tool calls, streaming,
+`stop` strings, token counting. Not yet: images (vision), parallel requests (one request at a
+time, others queue), raw completion (`/v1/completions`, Ollama `raw`), embeddings, log
+probabilities and therefore the decision API.
 
 ## Pins and upgrades
 

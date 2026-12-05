@@ -24,6 +24,16 @@ pub enum BridgeError {
     /// The HTTP listener failed.
     #[error("HTTP server: {0}")]
     Io(#[from] std::io::Error),
+    /// `strata-inkling --export-tokenizer` failed or wrote no tokenizer.
+    #[error("exporting the tokenizer of {model} into {dir}: {reason}")]
+    TokenizerExport {
+        /// The model file.
+        model: PathBuf,
+        /// The target directory.
+        dir: PathBuf,
+        /// What went wrong.
+        reason: String,
+    },
 }
 
 /// An HTTP error answered as `{"error": {"code", "message", "type"}}`, the shape llama-server

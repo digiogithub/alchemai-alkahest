@@ -211,7 +211,7 @@ Per-model settings switch them:
 | `lora_scale` (alias `adapter_scale`) | `0` to `4`, default `1` | strength of every adapter; `0` loads the model without them |
 | `draft` (alias `speculative`) | `on`/`off`, default on when the model has a drafter | use the drafter |
 | `draft_max` (alias `draft_num_predict`) | `1` to `16` | most tokens the drafter proposes per step |
-| `moe_cache` (alias `moe_cache_mib`) | MiB, or `auto` with the `llama-cpp-unsloth` engine | MoE models on a GPU: every expert stays in RAM (`--cpu-moe`) and a VRAM cache of this size holds the hot ones, Strata-style |
+| `moe_cache` (alias `moe_cache_mib`) | MiB, or `auto` with the `llama-cpp-unsloth` engine | MoE models on a GPU: every expert stays in RAM (`--cpu-moe`) and a VRAM cache of this size holds the hot ones, Strata-style. With the [Strata engine](engines.md#strata-moe-models-that-do-not-fit-in-vram), the expert bytes kept on the GPU (`--vram-experts-gb`) instead of the automatic cap |
 | `moe_cache_cpu_share` | `0` to `1` | share of cache misses the CPU computes instead of copying the expert to the GPU |
 
 The drafter type is read from its GGUF header (DSpark, DFlash, DFlash 2, EAGLE-3, or a plain

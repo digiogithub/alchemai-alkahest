@@ -13,6 +13,12 @@
 # Sampling follows the model card: temperature 1.0, no truncation. Thinking effort is the chat template's
 # `reasoning_effort` (none/minimal/low/medium/high/xhigh/max or 0-0.99; default 0.9 = high), per request
 # through `chat_template_kwargs`.
+#
+# `ud-q4_k_xl-strata` (ALK-US-0154, ADR 0009) is the same UD-Q4_K_XL file (same digest, so the blob is shared
+# with `ud-q4_k_xl`) run on the Strata engine (`alkahest engines install strata`), which tiers the experts over
+# VRAM and RAM: about 3x faster than llama.cpp when most experts do not fit on the GPU (below about 12 GB of
+# VRAM for this file). Text only for now: no projector (vision is a later phase) and no DSpark drafter.
+# Without `num_ctx` the context is Strata's default, 131072; its K/V cache spills to host RAM.
 name = "unsloth/inkling-2-mini"
 description = "Inkling 2 Mini (Thinking Machines, Unsloth GGUF): looped MoE, 3.4B active of 26B, vision, thinking, 1M context; DSpark drafter included."
 license = "apache-2.0"
@@ -168,3 +174,16 @@ url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec
 sha256 = "3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0"
 size = 503889952
 filename = "dspark-Inkling-2-Mini-Q8_0.gguf"
+
+[[variants]]
+tag = "ud-q4_k_xl-strata"
+format = "gguf"
+quant = "UD-Q4_K_XL"
+engine = "strata"
+params = { temperature = 1.0, top_p = 1.0, top_k = 0, min_p = 0.0 }
+[[variants.files]]
+kind = "model"
+url = "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/8078d149286eec7193795413b9e0643da6d11fa1/Inkling-2-Mini-UD-Q4_K_XL.gguf"
+sha256 = "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3"
+size = 17629760736
+filename = "Inkling-2-Mini-UD-Q4_K_XL.gguf"

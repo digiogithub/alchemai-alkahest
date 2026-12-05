@@ -8,7 +8,8 @@
 //!
 //! ```text
 //! alkahest __strata-bridge --host 127.0.0.1 --port N --engine <strata-inkling> \
-//!     --tokenizer <tokenizer.hf.json> [--template <chat_template.jinja>] [--alias NAME] \
+//!     --tokenizer <tokenizer.hf.json> [--export-from <model>] \
+//!     [--template <chat_template.jinja>] [--alias NAME] \
 //!     [--log FILE] [--effort LEVEL] [--default-max-tokens N] [--ready-timeout SECONDS] \
 //!     -- <engine args, without --serve>
 //! ```
@@ -89,6 +90,9 @@ fn prepare(args: &StrataBridgeArgs, global: &GlobalArgs) -> Result<Prepared> {
     }
     let effort = EffortWord::from_alias(&args.effort)
         .ok_or_else(|| anyhow!("--effort: unknown level {:?}", args.effort))?;
+    if let Some(model) = &args.export_from {
+        alkahest_strata_bridge::export::ensure_tokenizer(&args.engine, model, &args.tokenizer)?;
+    }
     let (tokenizer, template) = load_front(&args.tokenizer, args.template.as_deref())?;
     // Strata's own front runs `[exe, "--serve", *args]`; a `--serve` in the arguments is the
     // same flag.
