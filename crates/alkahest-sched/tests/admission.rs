@@ -34,6 +34,9 @@ fn profile(blocks: u32, block_mib: u64) -> ModelProfile {
         attention_blocks: Vec::new(),
         causal: true,
         recurrent_state_bytes: 0,
+        block_expert_bytes: Vec::new(),
+        swa_window: 0,
+        swa_blocks: Vec::new(),
     }
 }
 
@@ -273,22 +276,25 @@ async fn automatic_gpu_layers_offload_what_fits() {
         free_vram: free_vram_gib * GIB,
         gpu_count: 1,
     };
-    // Plenty of VRAM: everything on the GPU (-1 = all layers).
+    // Plenty of VRAM: llama.cpp's `--fit` places the model and leaves what Alkahest keeps
+    // back: 20% of the 24 GiB free (ALK-US-0156).
     let (b, probe, s) = setup(
         &[("a", four_gib(true))],
         gpu(24),
         SchedulerOptions::default(),
     );
     drop(s.acquire("a", &none(), None).await.unwrap());
-    assert_eq!(b.last_request().settings.gpu_layers, Some(-1));
+    let req = b.last_request();
+    assert_eq!(req.settings.gpu_layers, None);
+    assert_eq!(req.fit_target_mib, Some(24 * 1024 / 5 + 1));
     s.unload("a").await.unwrap();
 
-    // 2 GiB free: a partial offload of the last blocks.
+    // 2 GiB free: still fitted, never with less than llama.cpp's own 1 GiB margin; the
+    // estimate charges a partial offload of the last blocks.
     probe.set(gpu(2));
     let lease = s.acquire("a", &none(), None).await.unwrap();
-    let layers = b.last_request().settings.gpu_layers.unwrap();
-    assert!(layers > 0 && layers < 32, "{layers}");
-    assert_eq!(lease.launch_request().settings.gpu_layers, Some(layers));
+    assert_eq!(b.last_request().settings.gpu_layers, None);
+    assert_eq!(lease.launch_request().fit_target_mib, Some(1024));
     drop(lease);
     s.unload("a").await.unwrap();
 
@@ -300,6 +306,7 @@ async fn automatic_gpu_layers_offload_what_fits() {
     };
     drop(s.acquire("a", &ten, None).await.unwrap());
     assert_eq!(b.last_request().settings.gpu_layers, Some(10));
+    assert_eq!(b.last_request().fit_target_mib, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -321,4 +328,50 @@ async fn measured_usage_above_the_estimate_is_charged() {
     drop(s.acquire("b", &none(), None).await.unwrap());
     assert!(b.engine(0).exited(), "measured usage was ignored");
     assert_eq!(s.loaded(), vec!["b".to_string()]);
+}
+
+/// The `--fit-target` margin: free VRAM minus the model's share of what is usable, plus the
+/// drafter context llama.cpp cannot measure, never below llama.cpp's 1 GiB (ALK-US-0156).
+#[test]
+fn fit_target_leaves_the_reserve_and_the_drafter_context() {
+    use alkahest_engine::{ApiDialect, Capabilities, EngineId, LaunchRequest};
+    use alkahest_gguf::{ModelFormat, ModelKind};
+    use alkahest_sched::ResolvedModel;
+    use alkahest_sched::admission::fit_target_mib;
+    let mut req = LaunchRequest::new("m", "/models/m.gguf", ModelFormat::Gguf, ModelKind::Chat);
+    req.accelerator = alkahest_sysinfo::Accelerator::Cuda {
+        major: 12,
+        minor: 4,
+    };
+    let mut model = ResolvedModel {
+        key: "alkahest:m".into(),
+        name: "m".into(),
+        digest: "sha256:0".into(),
+        request: req,
+        engine: EngineId::LlamaCpp,
+        dialect: ApiDialect::LlamaServer,
+        capabilities: Capabilities::default(),
+        profile: Some(profile(32, 128)),
+        weights_bytes: 4 * GIB,
+        projector_bytes: None,
+        plan: None,
+    };
+    // 20 GiB free, 16 usable (another model is charged 4), 80%: 12.8 GiB for this one.
+    let margin = fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8).unwrap();
+    assert_eq!(margin, 7373, "20480 MiB - 13107.2 MiB, rounded up");
+    model.request.draft_path = Some("/models/d.gguf".into());
+    assert_eq!(
+        fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8),
+        Some(margin + 1024)
+    );
+    model.request.settings.draft = Some(false);
+    assert_eq!(
+        fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8),
+        Some(margin)
+    );
+    // Never below llama.cpp's own margin.
+    assert_eq!(fit_target_mib(&model, GIB, GIB, 1.0), Some(1024));
+    // An explicit layer count is not fitted.
+    model.request.settings.gpu_layers = Some(10);
+    assert_eq!(fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8), None);
 }

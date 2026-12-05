@@ -241,16 +241,23 @@ impl LlamaCppEngine {
         if let Some(n) = slots {
             a.extend(["-np".into(), n.to_string()]);
         }
-        // `None` means "automatic": the caller decided on the accelerator, so a GPU backend
-        // offloads everything and CPU passes nothing.
+        // `None` means "automatic". On a GPU llama.cpp's `--fit` places the model: it measures
+        // the real allocation and, when the whole model does not fit, keeps MoE experts or
+        // whole blocks in RAM (ALK-US-0156). `moe_cache` already decides where the experts go,
+        // so it offloads everything else. CPU passes nothing.
         let ngl = match s.gpu_layers {
             Some(n) if n < 0 => Some(ALL_LAYERS),
             Some(n) => Some(n),
-            None if req.accelerator.is_gpu() => Some(ALL_LAYERS),
+            None if req.accelerator.is_gpu() && s.moe_cache.is_some() => Some(ALL_LAYERS),
             None => None,
         };
         if let Some(n) = ngl {
             a.extend(["-ngl".into(), n.to_string()]);
+        } else if req.accelerator.is_gpu() {
+            a.extend(["--fit".into(), "on".into()]);
+            if let Some(m) = req.fit_target_mib {
+                a.extend(["--fit-target".into(), m.to_string()]);
+            }
         }
         if let Some(fa) = s.flash_attention {
             a.extend(["-fa".into(), if fa { "on" } else { "off" }.into()]);

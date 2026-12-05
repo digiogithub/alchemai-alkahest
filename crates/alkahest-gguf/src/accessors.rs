@@ -188,19 +188,20 @@ impl Gguf {
             .fold(0u64, |a, t| a.saturating_add(t.element_count()))
     }
 
-    /// Sum of estimated tensor bytes (tensors of unknown type count zero).
+    /// Sum of tensor bytes; a tensor of unknown type counts the distance to the next tensor
+    /// ([`Gguf::tensor_sizes`]).
     pub fn tensor_bytes(&self) -> u64 {
-        self.tensors
-            .iter()
-            .filter_map(|t| t.byte_size())
+        self.tensor_sizes()
+            .into_iter()
             .fold(0u64, u64::saturating_add)
     }
 
-    /// Bytes per tensor type, for memory estimates and quant mix display.
+    /// Bytes per tensor type, for memory estimates and quant mix display (sizes as in
+    /// [`Gguf::tensor_sizes`]).
     pub fn bytes_by_type(&self) -> BTreeMap<u32, u64> {
         let mut m = BTreeMap::new();
-        for t in &self.tensors {
-            if let Some(b) = t.byte_size() {
+        for (t, b) in self.tensors.iter().zip(self.tensor_sizes()) {
+            if b > 0 {
                 let e: &mut u64 = m.entry(t.ggml_type.id()).or_default();
                 *e = e.saturating_add(b);
             }

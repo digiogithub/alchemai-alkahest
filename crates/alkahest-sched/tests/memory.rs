@@ -438,6 +438,9 @@ fn hybrid_model_keeps_kv_only_in_attention_blocks_and_counts_recurrent_state() {
     let dense = ModelProfile {
         attention_blocks: Vec::new(),
         recurrent_state_bytes: 0,
+        block_expert_bytes: Vec::new(),
+        swa_window: 0,
+        swa_blocks: Vec::new(),
         ..p.clone()
     };
     assert_eq!(estimate(&dense, &cfg).kv_bytes, 4 * kv);
@@ -697,4 +700,164 @@ fn every_llama_server_cache_type_is_estimable() {
     assert_eq!(bits("q5_0"), 5.5);
     assert_eq!(bits("q4_1"), 5.0);
     assert_eq!(bits("iq4_nl"), 4.5);
+}
+
+/// A MoE model shaped like Inkling 2 Mini UD-Q4_K_XL: 24 blocks of 80 MiB dense weights
+/// and 620 MiB of experts, 470 MiB embedding and head (16.9 GB in all).
+fn moe_profile() -> ModelProfile {
+    let mut s = sized(llama31_8b(), 80, 470, 470);
+    s.blocks = 24;
+    let mut g = gguf(&s);
+    for i in 0..24 {
+        g.tensors.push(tensor(
+            format!("blk.{i}.ffn_gate_up_exps.weight"),
+            620 * MIB,
+        ));
+    }
+    ModelProfile::from_gguf(&g).unwrap()
+}
+
+#[test]
+fn expert_tensors_are_counted_per_block() {
+    let p = moe_profile();
+    assert!(p.is_moe());
+    assert_eq!(p.block_expert_bytes.len(), 24);
+    assert!(p.expert_bytes(3) > 619 * MIB && p.expert_bytes(3) <= 620 * MIB);
+    assert!(p.block_weight_bytes[3] > p.expert_bytes(3));
+    assert!(!profile_8b().is_moe());
+}
+
+/// ALK-US-0156: a MoE model that does not fit whole keeps the experts of its first blocks in
+/// RAM, as llama.cpp's `--fit` does, instead of dropping whole blocks to the CPU.
+#[test]
+fn moe_overflow_keeps_the_first_experts_in_ram() {
+    let p = moe_profile();
+    let cfg = |free_gib: u64| EstimateConfig {
+        context_length: 8192,
+        flash_attention: true,
+        free_vram_bytes: free_gib * GIB,
+        vram_fraction: 1.0,
+        ..Default::default()
+    };
+    let whole = estimate(&p, &cfg(24));
+    assert!(whole.fully_offloaded());
+    assert_eq!(whole.host_expert_blocks, 0);
+
+    let tight = estimate(&p, &cfg(12));
+    assert_eq!(tight.gpu_layers, 24, "every block stays on the GPU");
+    assert!(tight.output_on_gpu);
+    let k = tight.host_expert_blocks;
+    assert!(k > 0 && k < 24, "{k}");
+    assert!(tight.vram_bytes <= 12 * GIB, "{}", tight.vram_bytes);
+    // Minimal: one block fewer in RAM would not fit.
+    let one_more = 620 * MIB;
+    assert!(tight.vram_bytes + one_more > 12 * GIB);
+    assert!(tight.ram_bytes > u64::from(k) * 619 * MIB);
+}
+
+#[test]
+fn moe_cache_keeps_every_expert_in_ram_and_caches_the_rest() {
+    use alkahest_sched::memory::MoeCache;
+    let p = moe_profile();
+    let base = EstimateConfig {
+        context_length: 8192,
+        flash_attention: true,
+        free_vram_bytes: 12 * GIB,
+        vram_fraction: 1.0,
+        ..Default::default()
+    };
+    let fixed = estimate(
+        &p,
+        &EstimateConfig {
+            moe_cache: Some(MoeCache::Bytes(4 * GIB)),
+            ..base
+        },
+    );
+    assert_eq!(fixed.host_expert_blocks, 24);
+    assert_eq!(fixed.moe_cache_bytes, 4 * GIB);
+    let auto = estimate(
+        &p,
+        &EstimateConfig {
+            moe_cache: Some(MoeCache::Auto),
+            ..base
+        },
+    );
+    assert_eq!(
+        auto.vram_bytes,
+        12 * GIB,
+        "auto takes what the budget leaves"
+    );
+    assert!(auto.moe_cache_bytes > 8 * GIB);
+    assert_eq!(MoeCache::parse("auto"), Some(MoeCache::Auto));
+    assert_eq!(MoeCache::parse("2048"), Some(MoeCache::Bytes(2 * GIB)));
+    assert_eq!(MoeCache::parse("0"), None);
+    // A dense model ignores it.
+    let dense = estimate(
+        &profile_8b(),
+        &EstimateConfig {
+            moe_cache: Some(MoeCache::Auto),
+            ..base
+        },
+    );
+    assert_eq!(dense.moe_cache_bytes, 0);
+    assert_eq!(dense.host_expert_blocks, 0);
+}
+
+/// Sliding-window blocks keep `window * slots + ubatch` cells, not the whole context.
+#[test]
+fn sliding_window_blocks_keep_a_window_of_kv() {
+    let mut g = gguf(&sized(llama31_8b(), 130, 300, 410));
+    g.metadata
+        .insert("llama.attention.sliding_window".into(), Value::U32(1024));
+    // Five sliding blocks for one global, as Inkling 2 and Gemma 3.
+    g.metadata.insert(
+        "llama.attention.sliding_window_pattern".into(),
+        Value::U32(6),
+    );
+    let p = ModelProfile::from_gguf(&g).unwrap();
+    assert_eq!(p.swa_window, 1024);
+    assert!(p.is_swa(0) && !p.is_swa(5) && p.is_swa(6));
+    let cfg = EstimateConfig {
+        context_length: 65536,
+        ..Default::default()
+    };
+    let full = estimate(&profile_8b(), &cfg).kv_bytes;
+    let swa = estimate(&p, &cfg).kv_bytes;
+    let layer = kv_bytes_per_layer(&p, &cfg);
+    // 5 global blocks (5, 11, ..., 29) of 32 at full size, 27 at (1024 + 512) / 65536.
+    let expect = 5 * layer + 27 * (layer as f64 * 1536.0 / 65536.0).ceil() as u64;
+    assert_eq!(swa, expect);
+    assert!(swa < full / 5);
+
+    // Per-block flags work too.
+    let flags: Vec<Value> = (0..32).map(|i| Value::Bool(i % 2 == 0)).collect();
+    g.metadata.insert(
+        "llama.attention.sliding_window_pattern".into(),
+        Value::Array {
+            elem: alkahest_gguf::ValueType::Bool,
+            len: 32,
+            items: flags,
+        },
+    );
+    let p = ModelProfile::from_gguf(&g).unwrap();
+    assert!(p.is_swa(0) && !p.is_swa(1));
+}
+
+/// The drafter's context (beyond its file, counted with the projector) is charged on the GPU.
+#[test]
+fn drafter_context_is_charged_on_the_gpu() {
+    use alkahest_sched::memory::DRAFT_CONTEXT_BYTES;
+    let p = profile_8b();
+    let cfg = EstimateConfig {
+        gpu_layers: GpuLayers::All,
+        free_vram_bytes: 24 * GIB,
+        ..Default::default()
+    };
+    let without = estimate(&p, &cfg);
+    let with = estimate(&p, &EstimateConfig { draft: true, ..cfg });
+    assert_eq!(
+        with.vram_bytes - without.vram_bytes,
+        DRAFT_CONTEXT_BYTES + without.compute_bytes
+    );
+    assert_eq!(with.ram_bytes, without.ram_bytes);
 }

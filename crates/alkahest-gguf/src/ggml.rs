@@ -87,6 +87,8 @@ pub enum GgmlType {
     TQ2_0,
     /// microscaling FP4.
     MXFP4,
+    /// NVIDIA FP4: 64 E2M1 values with four UE4M3 sub-block scales (`GGML_TYPE_NVFP4 = 40`).
+    NVFP4,
     /// 2-bit quantisation (mainline).
     Q2_0,
     /// Packed Q2_0 (PrismML fork only).
@@ -140,6 +142,7 @@ impl GgmlType {
             34 => Self::TQ1_0,
             35 => Self::TQ2_0,
             39 => Self::MXFP4,
+            40 => Self::NVFP4,
             Self::Q2_0_ID => Self::Q2_0,
             Self::PQ2_0_ID => Self::PQ2_0,
             Self::PTQ1_0_ID => Self::PTQ1_0,
@@ -182,6 +185,7 @@ impl GgmlType {
             Self::TQ1_0 => 34,
             Self::TQ2_0 => 35,
             Self::MXFP4 => 39,
+            Self::NVFP4 => 40,
             Self::Q2_0 => Self::Q2_0_ID,
             Self::PQ2_0 => Self::PQ2_0_ID,
             Self::PTQ1_0 => Self::PTQ1_0_ID,
@@ -251,6 +255,8 @@ impl GgmlType {
             Self::IQ1M => (256, 56),
             Self::TQ1_0 => (256, 54),
             Self::MXFP4 => (32, 17),
+            // `block_nvfp4`: 4 scale bytes plus 32 bytes of packed nibbles (ggml-common.h).
+            Self::NVFP4 => (64, 36),
             Self::Q2_0 => (64, 18),
             Self::PQ2_0 => (128, 34),
             Self::PTQ1_0 => (128, 28),

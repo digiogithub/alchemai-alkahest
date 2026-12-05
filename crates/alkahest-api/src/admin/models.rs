@@ -457,6 +457,7 @@ pub(super) fn estimate_document(
     settings: &ModelSettings,
     system: Option<&alkahest_sysinfo::SystemInfo>,
     projector_bytes: Option<u64>,
+    draft: bool,
 ) -> Result<Value, HttpError> {
     let accel = system.map_or(alkahest_sysinfo::Accelerator::Cpu, |s| s.best_accelerator());
     let profile = ModelProfile::from_gguf(gguf)
@@ -497,11 +498,17 @@ pub(super) fn estimate_document(
         num_parallel: p.num_parallel.or(settings.num_parallel).unwrap_or(1).max(1),
         cache_type_k: kv(&p.kv_cache_type_k, &settings.kv_cache_type_k)?,
         cache_type_v: kv(&p.kv_cache_type_v, &settings.kv_cache_type_v)?,
+        // Unset is llama.cpp's `-fa auto`: on wherever the backend supports it.
         flash_attention: p
             .flash_attention
             .or(settings.flash_attention)
-            .unwrap_or(false),
+            .unwrap_or(true),
         mmproj_bytes: projector_bytes,
+        draft,
+        moe_cache: settings
+            .moe_cache
+            .as_deref()
+            .and_then(alkahest_sched::memory::MoeCache::parse),
         gpu_layers: policy,
         free_vram_bytes: if policy == GpuLayers::None {
             0
@@ -552,11 +559,24 @@ pub(super) async fn estimate_memory(
                 .map_err(|e| HttpError::bad_request(e.to_string()))?;
             let gguf = Gguf::read_file(&req.model_path)
                 .map_err(|e| HttpError::internal(format!("reading the GGUF header: {e}")))?;
-            let projector = req
-                .projector_path
+            // Everything the engine loads next to the weights, as the scheduler counts it.
+            let draft = req
+                .draft_path
                 .as_ref()
-                .and_then(|p| std::fs::metadata(p).ok())
-                .map(|m| m.len());
+                .filter(|_| req.settings.draft != Some(false));
+            let extra: Vec<&std::path::PathBuf> = req
+                .projector_path
+                .iter()
+                .chain(draft)
+                .chain(req.adapters.iter())
+                .collect();
+            let projector = (!extra.is_empty()).then(|| {
+                extra
+                    .iter()
+                    .filter_map(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len())
+                    .sum::<u64>()
+            });
             estimate_document(
                 &entry.entry.name.display_short(),
                 &gguf,
@@ -564,6 +584,7 @@ pub(super) async fn estimate_memory(
                 &eff.settings,
                 system.as_ref(),
                 projector,
+                draft.is_some(),
             )
         })
         .await?;

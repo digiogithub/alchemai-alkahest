@@ -18,8 +18,17 @@
 //! * compute buffer: activations plus logits, from batch size and vocabulary, and (without flash
 //!   attention) the attention score matrix, which makes it an upper bound for non-FA builds;
 //! * mmproj: projector weights plus a fixed encoder graph, always on the GPU when one exists;
+//! * sliding-window attention: a block that attends to a window keeps `window * slots +
+//!   ubatch` cells instead of the whole context (llama.cpp's SWA cache, without `--swa-full`);
+//! * speculative drafter: its file counts with the projector, and its context (KV, compute
+//!   graph and the block drafter's buffers) adds [`DRAFT_CONTEXT_BYTES`] plus one more
+//!   compute graph on the GPU;
 //! * placement: llama.cpp offloads the *last* blocks first; the output head goes with them.
-//!   The offload budget is `free_vram * vram_fraction` (Ollama-style 80% rule).
+//!   The offload budget is `free_vram * vram_fraction` (Ollama-style 80% rule). A MoE model
+//!   that does not fit whole keeps the experts of its *first* blocks in RAM and everything
+//!   else on the GPU before any block leaves the GPU, which is what llama.cpp's `--fit`
+//!   does (ALK-US-0156); with `moe_cache` every expert stays in RAM and a cache of the hot
+//!   ones takes the VRAM left over (ADR 0009).
 //!
 //! The calibration harness against real `llama-server` measurements (ALK-T-0030) tunes the
 //! heuristic constants below; the structure is exact.
@@ -32,6 +41,11 @@ pub const DEFAULT_VRAM_FRACTION: f64 = 0.8;
 pub const GPU_RUNTIME_OVERHEAD_BYTES: u64 = 300 << 20;
 /// Fixed encoder graph cost added to the mmproj weights (heuristic).
 pub const MMPROJ_GRAPH_BYTES: u64 = 128 << 20;
+/// GPU memory of a speculative drafter's context besides its weights: its KV cache, its
+/// compute graph and the block drafter's hidden-state buffers. Measured with llama.cpp b12995
+/// on Inkling 2 Mini and its DSpark drafter at 8k context: 1.39 GiB more VRAM than without
+/// the drafter, for a 0.47 GiB drafter file (docs/research/strata-p0-spike.md).
+pub const DRAFT_CONTEXT_BYTES: u64 = 1024 << 20;
 /// KV cache cells are allocated in multiples of this many per sequence (llama.cpp b11669).
 const KV_CELL_PAD: u64 = 256;
 const MIB: u64 = 1 << 20;
@@ -175,6 +189,15 @@ pub struct ModelProfile {
     /// Recurrent state of one recurrent block for one sequence (`conv` plus `ssm` state, F32);
     /// 0 for models without recurrent blocks.
     pub recurrent_state_bytes: u64,
+    /// Mixture-of-experts weight bytes of each block (`blk.N.*_exps*` tensors, the ones
+    /// llama.cpp's `--cpu-moe` keeps in RAM), part of [`Self::block_weight_bytes`]. Empty for
+    /// dense models.
+    pub block_expert_bytes: Vec<u64>,
+    /// Sliding attention window in tokens; 0 when no block uses one.
+    pub swa_window: u64,
+    /// Which blocks attend through the sliding window (one entry per block); empty when none
+    /// does.
+    pub swa_blocks: Vec<bool>,
 }
 
 impl ModelProfile {
@@ -210,15 +233,22 @@ impl ModelProfile {
         } else {
             0
         };
+        let swa_window = g.arch_u64("attention.sliding_window").unwrap_or(0);
+        let swa_blocks = if swa_window > 0 {
+            swa_blocks(g, arch, block_count as usize)
+        } else {
+            Vec::new()
+        };
+        let swa_window = if swa_blocks.is_empty() { 0 } else { swa_window };
         let default_len = embedding_length / head_count.max(1);
         let key_length = g.arch_u64("attention.key_length").unwrap_or(default_len);
         let value_length = g.arch_u64("attention.value_length").unwrap_or(default_len);
 
         let mut blocks = vec![0u64; block_count as usize];
+        let mut experts = vec![0u64; block_count as usize];
         let (mut input, mut output) = (0u64, 0u64);
         let has_output_weight = g.tensors.iter().any(|t| t.name == "output.weight");
-        for t in &g.tensors {
-            let bytes = t.byte_size().unwrap_or(0);
+        for (t, bytes) in g.tensors.iter().zip(g.tensor_sizes()) {
             if let Some(idx) = t
                 .name
                 .strip_prefix("blk.")
@@ -227,6 +257,9 @@ impl ModelProfile {
             {
                 if let Some(slot) = blocks.get_mut(idx) {
                     *slot = slot.saturating_add(bytes);
+                    if t.name.contains("_exps") {
+                        experts[idx] = experts[idx].saturating_add(bytes);
+                    }
                     continue;
                 }
                 // Extra block (e.g. multi-token-prediction head): counts with the output.
@@ -253,7 +286,29 @@ impl ModelProfile {
             attention_blocks,
             causal,
             recurrent_state_bytes,
+            block_expert_bytes: if experts.iter().any(|&b| b > 0) {
+                experts
+            } else {
+                Vec::new()
+            },
+            swa_window,
+            swa_blocks,
         })
+    }
+
+    /// Expert bytes of block `i` (0 for dense models).
+    pub fn expert_bytes(&self, i: usize) -> u64 {
+        self.block_expert_bytes.get(i).copied().unwrap_or(0)
+    }
+
+    /// Whether the model has mixture-of-experts blocks.
+    pub fn is_moe(&self) -> bool {
+        !self.block_expert_bytes.is_empty()
+    }
+
+    /// Whether block `i` attends through the sliding window.
+    pub fn is_swa(&self, i: usize) -> bool {
+        self.swa_window > 0 && self.swa_blocks.get(i).copied().unwrap_or(false)
     }
 
     /// Whether block `i` keeps a KV cache.
@@ -319,6 +374,32 @@ fn attention_blocks(g: &Gguf, arch: &str, n: usize) -> Vec<bool> {
     }
 }
 
+/// Which of `n` blocks use the sliding window, from `attention.sliding_window_pattern`: a
+/// per-block array of flags (`true` = sliding), or a period `k` meaning every `k`-th block
+/// attends globally and the others slide (llama.cpp's `set_swa_pattern`). Empty when the key
+/// is missing or no block slides.
+fn swa_blocks(g: &Gguf, arch: &str, n: usize) -> Vec<bool> {
+    let mask: Vec<bool> = match g.get(&format!("{arch}.attention.sliding_window_pattern")) {
+        Some(Value::Array { items, .. }) if items.len() == n => items
+            .iter()
+            .map(|v| {
+                v.as_bool()
+                    .unwrap_or_else(|| v.as_u64().is_some_and(|x| x != 0))
+            })
+            .collect(),
+        Some(v) => match v.as_u64() {
+            Some(k) if k > 1 => (0..n as u64).map(|i| i % k < k - 1).collect(),
+            _ => return Vec::new(),
+        },
+        None => return Vec::new(),
+    };
+    if mask.contains(&true) {
+        mask
+    } else {
+        Vec::new()
+    }
+}
+
 /// An all-true mask carries no information; represent it as empty.
 fn normalise_mask(mask: Vec<bool>) -> Vec<bool> {
     if mask.iter().all(|&b| b) {
@@ -369,6 +450,33 @@ pub struct EstimateConfig {
     pub free_vram_bytes: u64,
     /// Share of `free_vram_bytes` the placement may use.
     pub vram_fraction: f64,
+    /// A speculative drafter runs next to the model (its file is counted in `mmproj_bytes`).
+    pub draft: bool,
+    /// `moe_cache`: every expert stays in RAM and a GPU cache holds the hot ones.
+    pub moe_cache: Option<MoeCache>,
+}
+
+/// Size of the GPU expert cache (`moe_cache`, ADR 0009).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoeCache {
+    /// This many bytes.
+    Bytes(u64),
+    /// Whatever the VRAM budget leaves after the rest of the model.
+    Auto,
+}
+
+impl MoeCache {
+    /// Parses the `moe_cache` setting: MiB, or `auto`.
+    pub fn parse(s: &str) -> Option<Self> {
+        if s.trim().eq_ignore_ascii_case("auto") {
+            return Some(Self::Auto);
+        }
+        s.trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|&m| m > 0)
+            .map(|m| Self::Bytes(m.saturating_mul(MIB)))
+    }
 }
 
 impl Default for EstimateConfig {
@@ -384,12 +492,14 @@ impl Default for EstimateConfig {
             gpu_layers: GpuLayers::Auto,
             free_vram_bytes: 0,
             vram_fraction: DEFAULT_VRAM_FRACTION,
+            draft: false,
+            moe_cache: None,
         }
     }
 }
 
 /// Result of [`estimate`].
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct MemoryEstimate {
     /// All weights.
     pub weights_bytes: u64,
@@ -409,6 +519,11 @@ pub struct MemoryEstimate {
     pub vram_bytes: u64,
     /// Bytes resident in system RAM.
     pub ram_bytes: u64,
+    /// Blocks (counted from the first) whose experts stay in RAM while the rest of the block
+    /// runs on the GPU: llama.cpp's `--fit` overflow, or every block with `moe_cache`.
+    pub host_expert_blocks: u32,
+    /// GPU expert cache bytes (`moe_cache`), 0 without one.
+    pub moe_cache_bytes: u64,
 }
 
 impl MemoryEstimate {
@@ -443,7 +558,9 @@ pub fn kv_bytes_per_layer(p: &ModelProfile, cfg: &EstimateConfig) -> u64 {
 /// Cache bytes of block `i`: its KV cache, or the recurrent state of a block without
 /// attention, or 0.
 fn state_bytes(p: &ModelProfile, cfg: &EstimateConfig, i: usize, kv_layer: u64) -> u64 {
-    if p.has_kv(i) {
+    if p.has_kv(i) && p.is_swa(i) {
+        swa_kv_bytes(p, cfg, kv_layer)
+    } else if p.has_kv(i) {
         kv_layer
     } else if p.has_recurrent_state(i) {
         p.recurrent_state_bytes
@@ -451,6 +568,24 @@ fn state_bytes(p: &ModelProfile, cfg: &EstimateConfig, i: usize, kv_layer: u64) 
     } else {
         0
     }
+}
+
+/// KV bytes of one sliding-window block: `window * slots + ubatch` cells (padded), never more
+/// than a full block's cache.
+fn swa_kv_bytes(p: &ModelProfile, cfg: &EstimateConfig, kv_layer: u64) -> u64 {
+    let slots = u64::from(cfg.num_parallel.max(1));
+    let full = cfg
+        .context_length
+        .div_ceil(KV_CELL_PAD)
+        .saturating_mul(KV_CELL_PAD)
+        .saturating_mul(slots);
+    let swa = (p.swa_window.saturating_mul(slots) + u64::from(cfg.batch_size.max(1)))
+        .div_ceil(KV_CELL_PAD)
+        .saturating_mul(KV_CELL_PAD);
+    if full == 0 || swa >= full {
+        return kv_layer;
+    }
+    (kv_layer as f64 * swa as f64 / full as f64).ceil() as u64
 }
 
 /// Compute graph bytes: activations, logits, and the attention scores without flash attention.
@@ -491,52 +626,54 @@ pub fn estimate(p: &ModelProfile, cfg: &EstimateConfig) -> MemoryEstimate {
         .mmproj_bytes
         .map_or(0, |b| b.saturating_add(MMPROJ_GRAPH_BYTES));
     let budget = (cfg.free_vram_bytes as f64 * cfg.vram_fraction.clamp(0.0, 1.0)) as u64;
+    // The drafter's context runs where the model runs: its own graph and buffers.
+    let draft = if cfg.draft {
+        DRAFT_CONTEXT_BYTES.saturating_add(compute)
+    } else {
+        0
+    };
+    // `moe_cache` keeps every expert in RAM; it means nothing for a dense model.
+    let moe_cache = cfg.moe_cache.filter(|_| p.is_moe());
+    let all_host = if moe_cache.is_some() { n } else { 0 };
 
     // Fixed GPU cost once anything runs there; a mmproj lives on the GPU when one exists.
     let fixed_gpu = GPU_RUNTIME_OVERHEAD_BYTES
         .saturating_add(compute)
-        .saturating_add(mmproj);
+        .saturating_add(mmproj)
+        .saturating_add(draft);
+    let out_cost = p.output_weight_bytes.saturating_add(p.output_tied_bytes);
 
-    let (gpu_blocks, output_on_gpu) = match cfg.gpu_layers {
-        GpuLayers::None => (0usize, false),
-        GpuLayers::All => (n, true),
+    let (gpu_blocks, output_on_gpu, host_experts) = match cfg.gpu_layers {
+        GpuLayers::None => (0usize, false, 0usize),
+        GpuLayers::All => (n, true, all_host),
         GpuLayers::Count(c) => {
             let c = (c as usize).min(n);
-            (c, c > 0)
+            (c, c > 0, all_host)
         }
         GpuLayers::Auto => {
-            let out_cost = p.output_weight_bytes.saturating_add(p.output_tied_bytes);
-            let mut left = budget.saturating_sub(fixed_gpu);
-            if left < out_cost || n == 0 {
-                (0, false)
+            if budget < fixed_gpu.saturating_add(out_cost) || n == 0 {
+                (0, false, 0)
             } else {
-                left -= out_cost;
-                let mut count = 0usize;
-                for i in (0..n).rev() {
-                    let cost = p.block_weight_bytes[i].saturating_add(state[i]);
-                    if cost > left {
-                        break;
-                    }
-                    left -= cost;
-                    count += 1;
-                }
-                (count, count > 0)
+                auto_placement(p, &state, budget - fixed_gpu - out_cost, all_host)
             }
         }
     };
 
     let first_gpu = n - gpu_blocks;
-    let gpu_weights: u64 = p.block_weight_bytes[first_gpu..]
-        .iter()
-        .fold(0u64, |a, &b| a.saturating_add(b));
-    let cpu_block_weights: u64 = p.block_weight_bytes[..first_gpu]
-        .iter()
-        .fold(0u64, |a, &b| a.saturating_add(b));
-    let output_gpu = if output_on_gpu {
-        p.output_weight_bytes.saturating_add(p.output_tied_bytes)
-    } else {
-        0
-    };
+    let (mut gpu_weights, mut cpu_block_weights) = (0u64, 0u64);
+    for i in 0..n {
+        let w = p.block_weight_bytes[i];
+        if i < first_gpu {
+            cpu_block_weights = cpu_block_weights.saturating_add(w);
+        } else if i < host_experts {
+            let e = p.expert_bytes(i).min(w);
+            cpu_block_weights = cpu_block_weights.saturating_add(e);
+            gpu_weights = gpu_weights.saturating_add(w - e);
+        } else {
+            gpu_weights = gpu_weights.saturating_add(w);
+        }
+    }
+    let output_gpu = if output_on_gpu { out_cost } else { 0 };
     let output_cpu = if output_on_gpu {
         0
     } else {
@@ -551,7 +688,7 @@ pub fn estimate(p: &ModelProfile, cfg: &EstimateConfig) -> MemoryEstimate {
         .iter()
         .fold(0u64, |a, &b| a.saturating_add(b));
 
-    let vram = if on_gpu {
+    let mut vram = if on_gpu {
         gpu_weights
             .saturating_add(output_gpu)
             .saturating_add(gpu_kv)
@@ -559,6 +696,13 @@ pub fn estimate(p: &ModelProfile, cfg: &EstimateConfig) -> MemoryEstimate {
     } else {
         0
     };
+    let moe_cache_bytes = match moe_cache {
+        Some(_) if !on_gpu => 0,
+        Some(MoeCache::Bytes(b)) => b,
+        Some(MoeCache::Auto) => budget.saturating_sub(vram),
+        None => 0,
+    };
+    vram = vram.saturating_add(moe_cache_bytes);
     // The input embedding is always CPU resident; with no GPU the compute graph is too.
     let mut ram = p
         .input_weight_bytes
@@ -567,8 +711,8 @@ pub fn estimate(p: &ModelProfile, cfg: &EstimateConfig) -> MemoryEstimate {
         .saturating_add(cpu_kv);
     if !on_gpu {
         ram = ram.saturating_add(compute).saturating_add(mmproj);
-    } else if gpu_blocks < n {
-        // Partial offload keeps a (smaller) host-side graph for the CPU blocks.
+    } else if gpu_blocks < n || host_experts > 0 {
+        // Partial offload keeps a (smaller) host-side graph for what runs on the CPU.
         ram = ram.saturating_add(compute / 2);
     }
 
@@ -582,7 +726,64 @@ pub fn estimate(p: &ModelProfile, cfg: &EstimateConfig) -> MemoryEstimate {
         output_on_gpu,
         vram_bytes: vram,
         ram_bytes: ram,
+        host_expert_blocks: if on_gpu {
+            host_experts.min(n) as u32
+        } else {
+            0
+        },
+        moe_cache_bytes,
     }
+}
+
+/// Automatic placement in `left` bytes of VRAM (budget after the fixed cost and the output
+/// head): `(gpu blocks, output on GPU, blocks whose experts stay in RAM)`.
+///
+/// Order of preference, as llama.cpp's `--fit`: the whole model; then, for a MoE model, every
+/// block on the GPU with the experts of the first blocks in RAM (as few as needed; all of
+/// them when `host_experts` already says so, the `moe_cache` case); then whole blocks from
+/// the last one.
+fn auto_placement(
+    p: &ModelProfile,
+    state: &[u64],
+    left: u64,
+    host_experts: usize,
+) -> (usize, bool, usize) {
+    let n = state.len();
+    let gpu_cost = |i: usize, host: usize| {
+        let w = p.block_weight_bytes[i];
+        let w = if i < host {
+            w - p.expert_bytes(i).min(w)
+        } else {
+            w
+        };
+        w.saturating_add(state[i])
+    };
+    let total = |host: usize| (0..n).fold(0u64, |a, i| a.saturating_add(gpu_cost(i, host)));
+    if total(host_experts) <= left {
+        return (n, true, host_experts);
+    }
+    if p.is_moe() && host_experts < n && total(n) <= left {
+        // The smallest prefix of blocks whose experts must leave the GPU.
+        let mut need = total(host_experts);
+        for k in host_experts..n {
+            need = need.saturating_sub(p.expert_bytes(k).min(p.block_weight_bytes[k]));
+            if need <= left {
+                return (n, true, k + 1);
+            }
+        }
+        return (n, true, n);
+    }
+    let mut left = left;
+    let mut count = 0usize;
+    for i in (0..n).rev() {
+        let cost = gpu_cost(i, host_experts);
+        if cost > left {
+            break;
+        }
+        left -= cost;
+        count += 1;
+    }
+    (count, count > 0, host_experts)
 }
 
 /// ggml engines that carry no GGUF architecture metadata the estimator can read: the memory
@@ -645,6 +846,7 @@ pub fn estimate_ggml(workload: GgmlWorkload, weights_bytes: u64, on_gpu: bool) -
         output_on_gpu: on_gpu,
         vram_bytes: vram,
         ram_bytes: ram,
+        ..MemoryEstimate::default()
     }
 }
 

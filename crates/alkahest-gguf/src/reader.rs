@@ -245,4 +245,29 @@ impl Gguf {
         let file = File::open(path)?;
         Self::read(BufReader::with_capacity(256 * 1024, file))
     }
+
+    /// Data bytes of every tensor, in table order.
+    ///
+    /// A tensor of a type this crate knows gets its exact size. One of a type it does not know
+    /// (a quantisation newer than this table) gets the distance to the next tensor in the
+    /// file, which is its size plus at most `alignment - 1` bytes of padding; the last tensor
+    /// of the file has no successor and counts 0. Without this fallback a model whose experts
+    /// use a new type looks a fraction of its real size to the memory estimator.
+    pub fn tensor_sizes(&self) -> Vec<u64> {
+        let mut order: Vec<usize> = (0..self.tensors.len()).collect();
+        order.sort_by_key(|&i| self.tensors[i].offset);
+        let mut next = vec![None; self.tensors.len()];
+        for w in order.windows(2) {
+            next[w[0]] = Some(self.tensors[w[1]].offset);
+        }
+        self.tensors
+            .iter()
+            .zip(next)
+            .map(|(t, next)| {
+                t.byte_size()
+                    .or_else(|| next.map(|n| n.saturating_sub(t.offset)))
+                    .unwrap_or(0)
+            })
+            .collect()
+    }
 }

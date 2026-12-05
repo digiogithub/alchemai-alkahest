@@ -105,9 +105,35 @@ fn cpu_defaults_pass_nothing_optional() {
         major: 12,
         minor: 4,
     };
-    assert_eq!(pair(&args(&gpu), "-ngl").as_deref(), Some("999"));
+    // Automatic offload on a GPU: llama.cpp's `--fit` places the model (ALK-US-0156).
+    let a = args(&gpu);
+    assert!(pair(&a, "-ngl").is_none(), "{a:?}");
+    assert_eq!(pair(&a, "--fit").as_deref(), Some("on"));
+    assert!(pair(&a, "--fit-target").is_none());
+    gpu.fit_target_mib = Some(4608);
+    assert_eq!(pair(&args(&gpu), "--fit-target").as_deref(), Some("4608"));
     gpu.settings.gpu_layers = Some(12);
-    assert_eq!(pair(&args(&gpu), "-ngl").as_deref(), Some("12"));
+    let a = args(&gpu);
+    assert_eq!(pair(&a, "-ngl").as_deref(), Some("12"));
+    assert!(
+        pair(&a, "--fit").is_none(),
+        "an explicit count is not refitted: {a:?}"
+    );
+}
+
+/// `moe_cache` decides where the experts go, so the rest of the model is offloaded whole
+/// instead of being refitted.
+#[test]
+fn moe_cache_offloads_everything_else() {
+    let mut gpu = chat();
+    gpu.accelerator = Accelerator::Cuda {
+        major: 12,
+        minor: 4,
+    };
+    gpu.settings.moe_cache = Some("8192".into());
+    let a = args(&gpu);
+    assert_eq!(pair(&a, "-ngl").as_deref(), Some("999"));
+    assert!(pair(&a, "--fit").is_none(), "{a:?}");
 }
 
 #[test]
@@ -420,6 +446,7 @@ fn cpu_only_build_never_offloads() {
     let cpu_build = install(&[]);
     let a = spec_args(&gpu, &cpu_build);
     assert!(pair(&a, "-ngl").is_none(), "{a:?}");
+    assert!(pair(&a, "--fit").is_none(), "{a:?}");
 
     // The CUDA build passes the pre-launch runtime check only where the CUDA runtime is
     // found, so give it stand-in libraries instead of depending on the host's toolkit.
@@ -440,8 +467,8 @@ fn cpu_only_build_never_offloads() {
     let mut metal = chat();
     metal.accelerator = Accelerator::Metal;
     assert_eq!(
-        pair(&spec_args(&metal, &cpu_build), "-ngl").as_deref(),
-        Some("999")
+        pair(&spec_args(&metal, &cpu_build), "--fit").as_deref(),
+        Some("on")
     );
 }
 

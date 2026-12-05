@@ -37,8 +37,8 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::admission::{
-    Accounted, Candidate, MemoryProbe, MemorySnapshot, SystemMemoryProbe, launch_gpu_layers,
-    max_loaded, pick_victim, placement, usable,
+    Accounted, Candidate, MemoryProbe, MemorySnapshot, SystemMemoryProbe, fit_target_mib,
+    launch_gpu_layers, max_loaded, pick_victim, placement, usable,
 };
 use crate::backend::{EngineInstance, ModelBackend, ResolvedModel};
 use crate::error::{Result, SchedError};
@@ -542,9 +542,10 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
     }
     let _gate = inner.load_gate.lock().await;
     let started = Instant::now();
-    let estimate = admit(inner, runner).await?;
+    let (estimate, fit_target) = admit(inner, runner).await?;
     let mut req = runner.launch.clone();
     req.settings.gpu_layers = launch_gpu_layers(&runner.model, &estimate);
+    req.fit_target_mib = fit_target;
     // vLLM claims a fixed share of the GPU; give it the share the estimate charged.
     if runner.model.dialect == alkahest_engine::ApiDialect::VllmOpenAi {
         req.gpu_memory_utilization = crate::safetensors::gpu_memory_utilization(
@@ -560,6 +561,8 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
         ram = estimate.ram_bytes,
         vram = estimate.vram_bytes,
         gpu_layers = estimate.gpu_layers,
+        host_expert_blocks = estimate.host_expert_blocks,
+        fit_target_mib = ?fit_target,
         "loading model"
     );
     let engine = inner.backend.launch(&runner.model, req).await?;
@@ -581,7 +584,7 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
 
 /// What admission decided in one round.
 enum Admission {
-    Admit(MemoryEstimate),
+    Admit(MemoryEstimate, Option<u64>),
     Evict(Option<BoxFuture<'static, ExitInfo>>),
     Wait,
     Fail(SchedError),
@@ -594,7 +597,9 @@ enum Admission {
 /// only busy models left it waits for one to become idle (up to the load timeout); when even
 /// unloading everything would not help, or nothing is left to wait for, it fails with the
 /// estimate in the error.
-async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<MemoryEstimate> {
+///
+/// Returns the estimate and, for an automatic GGUF offload, the `--fit-target` margin.
+async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<(MemoryEstimate, Option<u64>)> {
     let started = Instant::now();
     let deadline = started + inner.opts.load_timeout;
     let fraction = inner.opts.memory_fraction;
@@ -629,7 +634,8 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<MemoryEstimat
             let limit = max_loaded(&inner.opts, &snap);
             let count_ok = others.len() < limit;
             if count_ok && est.fits(usable_ram, usable_vram, fraction) {
-                Admission::Admit(est)
+                let fit = fit_target_mib(&runner.model, snap.free_vram, usable_vram, fraction);
+                Admission::Admit(est, fit)
             } else {
                 let victim =
                     pick_victim(others.iter().filter(|(_, e)| e.phase == Phase::Ready).map(
@@ -699,7 +705,7 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<MemoryEstimat
             }
         };
         match step {
-            Admission::Admit(est) => {
+            Admission::Admit(est, fit) => {
                 if let Some(e) = inner.state.lock().current(runner) {
                     e.memory = Some(Accounted {
                         estimate: est.clone(),
@@ -707,7 +713,7 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<MemoryEstimat
                         measured_vram: None,
                     });
                 }
-                return Ok(est);
+                return Ok((est, fit));
             }
             Admission::Evict(stop) => {
                 inner.evictions.fetch_add(1, Ordering::Relaxed);

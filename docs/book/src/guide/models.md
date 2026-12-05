@@ -211,9 +211,24 @@ Per-model settings switch them:
 | `lora_scale` (alias `adapter_scale`) | `0` to `4`, default `1` | strength of every adapter; `0` loads the model without them |
 | `draft` (alias `speculative`) | `on`/`off`, default on when the model has a drafter | use the drafter |
 | `draft_max` (alias `draft_num_predict`) | `1` to `16` | most tokens the drafter proposes per step |
-
 | `moe_cache` (alias `moe_cache_mib`) | MiB, or `auto` with the `llama-cpp-unsloth` engine | MoE models on a GPU: every expert stays in RAM (`--cpu-moe`) and a VRAM cache of this size holds the hot ones, Strata-style |
 | `moe_cache_cpu_share` | `0` to `1` | share of cache misses the CPU computes instead of copying the expert to the GPU |
 
 The drafter type is read from its GGUF header (DSpark, DFlash, DFlash 2, EAGLE-3, or a plain
 small model). Adapters and the drafter count towards the memory a model needs before loading.
+
+### Automatic GPU placement
+
+With `gpu_layers` unset, a GGUF model on a GPU is placed by llama.cpp's own `--fit`, which
+measures the real allocation. Alkahest passes `--fit-target` so that the model stays within
+its share of the free VRAM, which is 80% of what other loaded models leave. The margin also
+covers what llama.cpp cannot measure, such as the context of a block drafter. When the whole
+model does not fit:
+
+- a mixture-of-experts model keeps the experts of its first layers in RAM and everything else
+  on the GPU;
+- a dense model keeps its first layers on the CPU.
+
+On a 20 GiB card, Inkling 2 Mini with its adapter and drafter at 65k context now generates
+20 tokens/s. The old fixed layer split planned 4.9 tokens/s, then failed to load. A `gpu_layers` value turns `--fit` off. `moe_cache` keeps every expert in RAM and
+offloads the rest of the model whole.

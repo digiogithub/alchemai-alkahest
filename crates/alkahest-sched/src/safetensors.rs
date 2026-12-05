@@ -110,6 +110,7 @@ pub fn estimate_vllm(
         output_on_gpu: true,
         vram_bytes: vram,
         ram_bytes: 0,
+        ..MemoryEstimate::default()
     }
 }
 

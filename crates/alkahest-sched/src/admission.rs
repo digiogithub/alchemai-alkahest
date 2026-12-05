@@ -14,7 +14,8 @@ use serde::Serialize;
 
 use crate::backend::ResolvedModel;
 use crate::memory::{
-    EstimateConfig, GgmlWorkload, GpuLayers, KvCacheType, MemoryEstimate, estimate, estimate_ggml,
+    DRAFT_CONTEXT_BYTES, EstimateConfig, GgmlWorkload, GpuLayers, KvCacheType, MemoryEstimate,
+    MoeCache, estimate, estimate_ggml,
 };
 use crate::scheduler::{SchedulerOptions, context_length};
 
@@ -200,8 +201,12 @@ pub fn placement(
                 num_parallel: crate::scheduler::parallel_slots(model, opts),
                 cache_type_k: kv(&s.kv_cache_type_k),
                 cache_type_v: kv(&s.kv_cache_type_v),
-                flash_attention: s.flash_attention.unwrap_or(false),
+                // Unset means llama.cpp's `-fa auto`, which turns flash attention on wherever
+                // the backend supports it (CUDA, Metal, Vulkan and the CPU in current builds).
+                flash_attention: s.flash_attention.unwrap_or(true),
                 mmproj_bytes: model.projector_bytes,
+                draft: has_drafter(model),
+                moe_cache: s.moe_cache.as_deref().and_then(MoeCache::parse),
                 gpu_layers: policy,
                 free_vram_bytes: if policy == GpuLayers::None {
                     0
@@ -251,6 +256,7 @@ pub fn placement(
                 output_on_gpu: on_gpu,
                 vram_bytes: if on_gpu { bytes } else { 0 },
                 ram_bytes: if on_gpu { 0 } else { bytes },
+                ..MemoryEstimate::default()
             }
         }
     }
@@ -271,18 +277,42 @@ fn ggml_workload(model: &ResolvedModel) -> Option<GgmlWorkload> {
     }
 }
 
-/// The `gpu_layers` value to launch with: the decided count when the policy was automatic
-/// (`-1` = all), the configured value otherwise.
-pub fn launch_gpu_layers(model: &ResolvedModel, est: &MemoryEstimate) -> Option<i32> {
-    match gpu_policy(model) {
-        GpuLayers::Auto if model.profile.is_some() => Some(if est.fully_offloaded() {
-            -1
-        } else {
-            i32::try_from(est.gpu_layers).unwrap_or(i32::MAX)
-        }),
-        _ => model.request.settings.gpu_layers,
-    }
+/// Whether a speculative drafter is loaded next to the model.
+fn has_drafter(model: &ResolvedModel) -> bool {
+    model.request.draft_path.is_some() && model.request.settings.draft != Some(false)
 }
+
+/// The `gpu_layers` value to launch with: the configured value. An automatic policy stays
+/// `None` for GGUF models, so llama.cpp's `--fit` places them inside the margin of
+/// [`fit_target_mib`] (ALK-US-0156): it measures the real allocation, where the estimate is
+/// only an estimate, and it can keep MoE experts in RAM instead of whole blocks.
+pub fn launch_gpu_layers(model: &ResolvedModel, _est: &MemoryEstimate) -> Option<i32> {
+    model.request.settings.gpu_layers
+}
+
+/// The `--fit-target` margin for an automatic GGUF offload, in MiB: the device VRAM that is
+/// free now minus the share of `usable_vram` the model may take, plus the drafter's context,
+/// which llama.cpp cannot measure for block drafters and fits without. `None` when the policy
+/// is not automatic or the model is not a GGUF.
+pub fn fit_target_mib(
+    model: &ResolvedModel,
+    free_vram: u64,
+    usable_vram: u64,
+    fraction: f64,
+) -> Option<u64> {
+    if gpu_policy(model) != GpuLayers::Auto || model.profile.is_none() {
+        return None;
+    }
+    let budget = (usable_vram as f64 * fraction.clamp(0.0, 1.0)) as u64;
+    let mut margin = free_vram.saturating_sub(budget);
+    if has_drafter(model) {
+        margin = margin.saturating_add(DRAFT_CONTEXT_BYTES);
+    }
+    Some(margin.div_ceil(1 << 20).max(FIT_TARGET_MIN_MIB))
+}
+
+/// Smallest `--fit-target`: llama.cpp's own default margin.
+const FIT_TARGET_MIN_MIB: u64 = 1024;
 
 /// A loaded model as eviction sees it.
 #[derive(Debug, Clone, Copy)]

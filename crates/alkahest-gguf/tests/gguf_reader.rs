@@ -305,3 +305,43 @@ fn real_file_if_provided() {
     assert!(g.architecture().is_some());
     assert!(!g.tensors.is_empty());
 }
+
+/// NVFP4 (`GGML_TYPE_NVFP4 = 40`): 64 elements in 36 bytes, as Unsloth's UD quants of
+/// Inkling 2 store their experts.
+#[test]
+fn nvfp4_has_a_size() {
+    let t = alkahest_gguf::GgmlType::from_id(40);
+    assert_eq!(t, alkahest_gguf::GgmlType::NVFP4);
+    assert_eq!(t.id(), 40);
+    assert_eq!(
+        t.byte_size(1152 * 2304 * 128),
+        Some(1152 * 2304 * 128 / 64 * 36)
+    );
+}
+
+/// A tensor of a type the table does not know is sized by the gap to the next tensor, so a
+/// newer quantisation does not make a model look smaller than it is.
+#[test]
+fn unknown_tensor_types_are_sized_by_their_offsets() {
+    use alkahest_gguf::{GgmlType, Gguf, TensorInfo};
+    let t = |name: &str, ty: GgmlType, offset: u64| TensorInfo {
+        name: name.into(),
+        shape: vec![32, 4],
+        ggml_type: ty,
+        offset,
+    };
+    let g = Gguf {
+        version: 3,
+        metadata: Default::default(),
+        // Table order differs from file order on purpose.
+        tensors: vec![
+            t("b", GgmlType::Unknown(99), 4096),
+            t("a", GgmlType::F32, 0),
+            t("c", GgmlType::Unknown(99), 10_000),
+        ],
+        alignment: 32,
+        data_offset: 0,
+    };
+    assert_eq!(g.tensor_sizes(), vec![10_000 - 4096, 512, 0]);
+    assert_eq!(g.tensor_bytes(), 10_000 - 4096 + 512);
+}

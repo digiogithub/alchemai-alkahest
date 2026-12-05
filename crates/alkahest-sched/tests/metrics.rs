@@ -34,6 +34,9 @@ fn profile() -> ModelProfile {
         attention_blocks: Vec::new(),
         causal: true,
         recurrent_state_bytes: 0,
+        block_expert_bytes: Vec::new(),
+        swa_window: 0,
+        swa_blocks: Vec::new(),
     }
 }
 

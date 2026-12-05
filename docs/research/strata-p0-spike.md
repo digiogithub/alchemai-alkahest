@@ -107,3 +107,30 @@ Design background: [[research/strata-engine-protocol-and-bridge-design]].
   0.34.0rc1.dev1141+gb976fff86, and the `inkling` tool and reasoning parsers and
   `--enable-lora` / `--lora-modules` / `--max-lora-rank` are present. Running Inkling on
   vLLM needs the BF16 safetensors (about 52 GB), which do not fit this 20 GiB GPU.
+
+## Addendum 2026-12-05: llama.cpp `--fit` against `moe_cache` (ALK-US-0156)
+
+The same model, prompt and card were used. `--fit` keeps the experts of the first layers in
+RAM (llama.cpp's per-layer overflow) and measures the real allocation. The `--fit-target`
+margin stands in for a smaller card. VRAM is the process's own use.
+
+| Configuration | VRAM | prompt t/s | generate t/s |
+|---|---|---|---|
+| `--fit-target 3584` | 15.4 GB | 678 | **35.1** |
+| `moe_cache` 8 GiB | 16.1 GB | 254 | 19.2 |
+| `--fit-target 7680` | 11.5 GB | 276 | 9.5 |
+| `moe_cache` 4 GiB | 12.0 GB | 261 | **12.9** |
+| `--fit-target 3584` + DSpark | 17.0 GB | 774 | 43.6 |
+| default `--fit` (1 GiB margin) + DSpark | 17.8 GB | 970 | **50.2** |
+
+When a moderate share of the experts does not fit, `--fit` wins clearly. When most of them do
+not fit, the expert cache wins by a little. llama.cpp cannot measure the context of a block
+drafter. It logs "fitting without it", so the margin has to include the drafter.
+
+Alkahest now delegates automatic placement to `--fit` ([[0010-gguf-placement-by-llama-cpp-fit]]).
+`moe_cache` stays an explicit setting for cases where most of the experts do not fit.
+
+The end-to-end run through Alkahest used `harness-hub/inkling-2-mini-pi-adapted:ud-q4_k_xl`
+with the LoRA, the projector, the DSpark drafter and 65k context, at the default 80% VRAM
+share. It loaded with `--fit-target 4954` and generated 20.4 t/s. The previous plan was
+`-ngl 23`, which failed to load.

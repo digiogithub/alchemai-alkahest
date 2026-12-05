@@ -2,12 +2,13 @@
 id: ALK-US-0156
 type: story
 title: Scheduler plans -ngl 23 for Inkling 2 Mini at 65k ctx; drafter compute buffers then OOM and the load fails
-status: triage
+status: in_review
 priority: high
 author: mcp
 labels: [sched, estimator, inkling, drafter]
 created: 2026-12-04T22:41:51Z
-updated: 2026-12-04T22:41:51Z
+updated: 2026-12-05T07:17:25Z
+started: 2026-12-05T07:17:07Z
 inbox:
   status: pending
   source: mcp

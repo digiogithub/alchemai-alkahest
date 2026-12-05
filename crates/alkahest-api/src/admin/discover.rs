@@ -486,6 +486,7 @@ pub(super) async fn hf_estimate(
                 &alkahest_store::ModelSettings::default(),
                 Some(&system),
                 projector,
+                false,
             )
         })
         .await?;
