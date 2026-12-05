@@ -51,7 +51,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [HD] async-broadcast 0.7.2  (MIT OR Apache-2.0)
 [HD] async-channel 2.5.0  (Apache-2.0 OR MIT)
 [ D] async-compression 0.4.50  (MIT OR Apache-2.0)
-[HD] async-executor 1.14.0  (Apache-2.0 OR MIT)
+[HD] async-executor 1.14.1  (Apache-2.0 OR MIT)
 [ D] async-fs 2.2.0  (Apache-2.0 OR MIT)
 [HD] async-io 2.6.0  (Apache-2.0 OR MIT)
 [HD] async-lock 3.4.2  (Apache-2.0 OR MIT)
@@ -250,7 +250,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [ D] foreign-types 0.5.0  (MIT/Apache-2.0)
 [ D] foreign-types-macros 0.2.4  (MIT/Apache-2.0)
 [ D] foreign-types-shared 0.3.1  (MIT/Apache-2.0)
-[HD] form_urlencoded 1.2.2  (MIT OR Apache-2.0)
+[HD] form_urlencoded 1.2.3  (MIT OR Apache-2.0)
 [ D] freetype-sys 0.20.1  (MIT)
 [ D] fsevent-sys 4.1.0  (MIT)
 [ D] futf 0.1.5  (MIT / Apache-2.0)
@@ -555,7 +555,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [ D] pico-args 0.5.0  (MIT)
 [ D] pin-project 1.1.13  (Apache-2.0 OR MIT)
 [ D] pin-project-internal 1.1.13  (Apache-2.0 OR MIT)
-[HD] pin-project-lite 0.2.17  (Apache-2.0 OR MIT)
+[HD] pin-project-lite 0.2.19  (Apache-2.0 OR MIT)
 [HD] piper 0.2.5  (MIT OR Apache-2.0)
 [ D] png 0.17.16  (MIT OR Apache-2.0)
 [ D] png 0.18.1  (MIT OR Apache-2.0)
@@ -643,7 +643,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [ D] rustc-hash 1.1.0  (Apache-2.0/MIT)
 [HD] rustc-hash 2.1.3  (Apache-2.0 OR MIT)
 [HD] rusticata-macros 4.1.0  (MIT/Apache-2.0)
-[HD] rustix 1.1.5  (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+[HD] rustix 1.1.6  (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
 [HD] rustls 0.23.46  (Apache-2.0 OR ISC OR MIT)
 [HD] rustls-native-certs 0.8.5  (Apache-2.0 OR ISC OR MIT)
 [ D] rustls-pemfile 2.2.0  (Apache-2.0 OR ISC OR MIT)
@@ -819,7 +819,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [HD] unsafe-libyaml-norway 0.2.15  (MIT)
 [HD] untrusted 0.7.1  (ISC)
 [HD] untrusted 0.9.0  (ISC)
-[HD] url 2.5.8  (MIT OR Apache-2.0)
+[HD] url 2.5.9  (MIT OR Apache-2.0)
 [ D] usvg 0.45.1  (Apache-2.0 OR MIT)
 [ D] usvg 0.46.0  (Apache-2.0 OR MIT)
 [ D] utf-8 0.7.6  (MIT OR Apache-2.0)
@@ -984,7 +984,7 @@ Flavours: H = in the headless binary, D = in the desktop binary.
 [HD] zerotrie 0.2.5  (Unicode-3.0)
 [HD] zerovec 0.11.8  (Unicode-3.0)
 [HD] zerovec-derive 0.11.6  (Unicode-3.0)
-[HD] zip 9.0.3  (MIT)
+[HD] zip 9.0.5  (MIT)
 [HD] zlib-rs 0.6.8  (Zlib)
 [HD] zmij 1.0.23  (MIT)
 [HD] zopfli 0.8.4  (Apache-2.0)
@@ -1340,7 +1340,7 @@ Used by:
   - asn1-rs-derive 0.6.0 (MIT OR Apache-2.0)
   - async-channel 2.5.0 (Apache-2.0 OR MIT)
   - async-compression 0.4.50 (MIT OR Apache-2.0)
-  - async-executor 1.14.0 (Apache-2.0 OR MIT)
+  - async-executor 1.14.1 (Apache-2.0 OR MIT)
   - async-fs 2.2.0 (Apache-2.0 OR MIT)
   - async-io 2.6.0 (Apache-2.0 OR MIT)
   - async-lock 3.4.2 (Apache-2.0 OR MIT)
@@ -1405,7 +1405,7 @@ Used by:
   - fixedbitset 0.5.7 (MIT OR Apache-2.0)
   - flate2 1.1.9 (MIT OR Apache-2.0)
   - fnv 1.0.7 (Apache-2.0 / MIT)
-  - form_urlencoded 1.2.2 (MIT OR Apache-2.0)
+  - form_urlencoded 1.2.3 (MIT OR Apache-2.0)
   - futf 0.1.5 (MIT / Apache-2.0)
   - futures-lite 2.6.1 (Apache-2.0 OR MIT)
   - gethostname 1.1.0 (Apache-2.0)
@@ -1485,7 +1485,7 @@ Used by:
   - rustc-demangle 0.1.28 (MIT/Apache-2.0)
   - rustc-hash 1.1.0 (Apache-2.0/MIT)
   - rusticata-macros 4.1.0 (MIT/Apache-2.0)
-  - rustix 1.1.5 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+  - rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   - rustls 0.23.46 (Apache-2.0 OR ISC OR MIT)
   - rustls-native-certs 0.8.5 (Apache-2.0 OR ISC OR MIT)
   - rustls-pemfile 2.2.0 (Apache-2.0 OR ISC OR MIT)
@@ -1537,7 +1537,7 @@ Used by:
   - unicode-vo 0.1.0 (MIT/Apache-2.0)
   - unicode-width 0.2.2 (MIT OR Apache-2.0)
   - unicode-xid 0.2.6 (MIT OR Apache-2.0)
-  - url 2.5.8 (MIT OR Apache-2.0)
+  - url 2.5.9 (MIT OR Apache-2.0)
   - uuid 1.28.0 (Apache-2.0 OR MIT)
   - value-bag 1.14.1 (Apache-2.0 OR MIT)
   - value-bag-serde1 1.14.1 (Apache-2.0 OR MIT)
@@ -1786,7 +1786,7 @@ Used by:
   - allocator-api2 0.2.21 (MIT OR Apache-2.0)
   - anyhow 1.0.104 (MIT OR Apache-2.0)
   - async-channel 2.5.0 (Apache-2.0 OR MIT)
-  - async-executor 1.14.0 (Apache-2.0 OR MIT)
+  - async-executor 1.14.1 (Apache-2.0 OR MIT)
   - async-fs 2.2.0 (Apache-2.0 OR MIT)
   - async-io 2.6.0 (Apache-2.0 OR MIT)
   - async-lock 3.4.2 (Apache-2.0 OR MIT)
@@ -1829,7 +1829,7 @@ Used by:
   - pastey 0.2.3 (MIT OR Apache-2.0)
   - pin-project 1.1.13 (Apache-2.0 OR MIT)
   - pin-project-internal 1.1.13 (Apache-2.0 OR MIT)
-  - pin-project-lite 0.2.17 (Apache-2.0 OR MIT)
+  - pin-project-lite 0.2.19 (Apache-2.0 OR MIT)
   - piper 0.2.5 (MIT OR Apache-2.0)
   - polling 3.11.0 (Apache-2.0 OR MIT)
   - portable-atomic 1.15.0 (Apache-2.0 OR MIT)
@@ -1843,7 +1843,7 @@ Used by:
   - ref-cast-impl 1.0.27 (MIT OR Apache-2.0)
   - rustc-hash 1.1.0 (Apache-2.0/MIT)
   - rustc-hash 2.1.3 (Apache-2.0 OR MIT)
-  - rustix 1.1.5 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+  - rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   - rustversion 1.0.23 (MIT OR Apache-2.0)
   - semver 1.0.28 (MIT OR Apache-2.0)
   - serde 1.0.229 (MIT OR Apache-2.0)
@@ -8642,7 +8642,7 @@ Used by:
   - data-url 0.3.2 (MIT OR Apache-2.0)
   - idna 1.1.0 (MIT OR Apache-2.0)
   - percent-encoding 2.3.2 (MIT OR Apache-2.0)
-  - url 2.5.8 (MIT OR Apache-2.0)
+  - url 2.5.9 (MIT OR Apache-2.0)
 
 Copyright (c) 2013-2025 The rust-url developers
 
@@ -10549,7 +10549,7 @@ Used by:
   - num-conv 0.2.2 (MIT OR Apache-2.0)
   - pin-project 1.1.13 (Apache-2.0 OR MIT)
   - pin-project-internal 1.1.13 (Apache-2.0 OR MIT)
-  - pin-project-lite 0.2.17 (Apache-2.0 OR MIT)
+  - pin-project-lite 0.2.19 (Apache-2.0 OR MIT)
   - portable-atomic 1.15.0 (Apache-2.0 OR MIT)
   - portable-atomic-util 0.2.8 (Apache-2.0 OR MIT)
   - range-alloc 0.1.5 (MIT OR Apache-2.0)
@@ -11555,7 +11555,7 @@ SOFTWARE.
 
 ==============================================================================
 Used by:
-  - form_urlencoded 1.2.2 (MIT OR Apache-2.0)
+  - form_urlencoded 1.2.3 (MIT OR Apache-2.0)
 
 Copyright (c) 2013-2016 The rust-url developers
 
@@ -15686,7 +15686,7 @@ SOFTWARE.
 ==============================================================================
 Used by:
   - linux-raw-sys 0.12.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
-  - rustix 1.1.5 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+  - rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   - wasi 0.11.1+wasi-snapshot-preview1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   - wasip2 1.0.4+wasi-0.2.12 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   - wit-bindgen 0.57.1 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
@@ -22783,7 +22783,7 @@ DEALINGS IN THE SOFTWARE.
 Used by:
   - spin 0.10.1 (MIT)
   - spin 0.9.9 (MIT)
-  - zip 9.0.3 (MIT)
+  - zip 9.0.5 (MIT)
 
 The MIT License (MIT)
 

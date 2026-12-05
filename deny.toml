@@ -58,6 +58,7 @@ ignore = [
     { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile unmaintained; transitive via gpui-kit" },
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained; transitive via gpui-pre" },
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; transitive via gpui-pre" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; transitive via gpui-pre / gpui-component" },
     # tray-icon's Linux backend (gtk 0.18 -> gtk3-macros) is in the lock file but never
     # compiled: tray-icon is a macOS/Windows-only dependency, Linux uses ksni (ALK-US-0073).
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error unmaintained; only via tray-icon's unused Linux GTK backend" },
