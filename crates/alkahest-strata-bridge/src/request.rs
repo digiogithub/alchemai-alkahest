@@ -6,8 +6,8 @@
 //!
 //! What the Strata engine cannot do is refused with a 400, as Strata's own front does
 //! (`logprobs`, `top_logprobs`, `logit_bias`, `n_probs`, `n > 1`, structured output, images in
-//! this phase). Fields it does not use (`cache_prompt`, `stop` until P4, `typical_p`, ...) are
-//! ignored, as llama-server ignores unknown fields.
+//! this phase). `stop` strings are matched by the bridge itself ([`crate::stop`]). Fields it does
+//! not use (`cache_prompt`, `typical_p`, ...) are ignored, as llama-server ignores unknown fields.
 
 use alkahest_strata::GenOpts;
 use alkahest_strata_front::{Json, PromptRequest};
@@ -117,6 +117,9 @@ pub struct ChatRequest {
     /// `timings_per_token`: every chunk carries `timings` (Alkahest's Anthropic translator
     /// asks for it to learn the prompt size early).
     pub timings_per_token: bool,
+    /// `stop`: strings that end the answer text (a string or an array of strings; empty
+    /// strings are dropped).
+    pub stop: Vec<String>,
 }
 
 impl ChatRequest {
@@ -152,8 +155,25 @@ impl ChatRequest {
             stream,
             include_usage,
             timings_per_token,
+            stop: stop_strings(&body)?,
         })
     }
+}
+
+/// `stop` as OpenAI and llama-server accept it: absent or `null`, one string, or an array of
+/// strings. Empty strings match nothing and are dropped.
+fn stop_strings(body: &Json) -> Result<Vec<String>, ApiError> {
+    let bad = || ApiError::bad_request("stop: must be a string or an array of strings");
+    let all = match body.get("stop") {
+        None | Some(Json::Null) => Vec::new(),
+        Some(Json::String(s)) => vec![s.clone()],
+        Some(Json::Array(items)) => items
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned).ok_or_else(bad))
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(bad()),
+    };
+    Ok(all.into_iter().filter(|s| !s.is_empty()).collect())
 }
 
 /// Parses a JSON object body.
@@ -416,6 +436,24 @@ mod tests {
         }
         // Spelled-out defaults are fine.
         parse(r#"{"messages":[{"role":"user","content":"hi"}],"logprobs":false,"logit_bias":{},"n":1,"response_format":{"type":"text"}}"#).unwrap();
+    }
+
+    #[test]
+    fn stop_strings_parse() {
+        let r = parse(r#"{"messages":[{"role":"user","content":"hi"}],"stop":"END"}"#).unwrap();
+        assert_eq!(r.stop, ["END"]);
+        let r =
+            parse(r#"{"messages":[{"role":"user","content":"hi"}],"stop":["a","","b"]}"#).unwrap();
+        assert_eq!(r.stop, ["a", "b"]);
+        let r = parse(r#"{"messages":[{"role":"user","content":"hi"}],"stop":null}"#).unwrap();
+        assert!(r.stop.is_empty());
+        for bad in [r#""stop":3"#, r#""stop":["a",1]"#] {
+            let e = parse(&format!(
+                r#"{{"messages":[{{"role":"user","content":"hi"}}],{bad}}}"#
+            ))
+            .unwrap_err();
+            assert_eq!(e.status, axum::http::StatusCode::BAD_REQUEST, "{bad}");
+        }
     }
 
     #[test]

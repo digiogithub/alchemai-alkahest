@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ApiError;
 use crate::reply::{Delta, Progress, ReplyDecoder, Timings};
+use crate::stop::StopMatcher;
 
 /// What the engine is doing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +174,8 @@ pub struct Job {
     pub opts: GenOpts,
     /// Attach running timings to every delta (`timings_per_token`).
     pub timings_per_token: bool,
+    /// Stop strings matched on the answer text.
+    pub stop: Vec<String>,
 }
 
 /// What a job reports to the HTTP side.
@@ -183,14 +186,47 @@ pub enum JobMsg {
     /// A piece of the reply, with the running timings when asked for.
     Delta(Delta, Option<Timings>),
     /// The request finished (any reason, cancel included).
-    Done(Generation),
+    Done {
+        /// The engine's account of the generation.
+        generation: Generation,
+        /// A stop string of the request ended the answer (finish reason `stop`).
+        stopped: bool,
+    },
     /// The request failed.
     Failed(ApiError),
 }
 
+/// Passes `d` through the stop matcher: content is matched (and may be held back or cut),
+/// anything else first releases the held content, since a stop string cannot span it. After
+/// a match nothing more is sent.
+fn route(matcher: &mut StopMatcher, d: Delta) -> Vec<Delta> {
+    if matcher.hit() {
+        return Vec::new();
+    }
+    match d {
+        Delta::Content(s) => {
+            let step = matcher.push(&s);
+            if step.emit.is_empty() {
+                Vec::new()
+            } else {
+                vec![Delta::Content(step.emit)]
+            }
+        }
+        other => {
+            let held = matcher.flush();
+            if held.is_empty() {
+                vec![other]
+            } else {
+                vec![Delta::Content(held), other]
+            }
+        }
+    }
+}
+
 /// Runs `job` on the engine, reporting through `tx`. Waits its turn behind earlier requests.
 /// The request is cancelled (`STOP`, then drained to its `DONE`) when the receiver of `tx` is
-/// dropped (the client went away) or `shutdown` fires.
+/// dropped (the client went away), `shutdown` fires, or a stop string of the request matches
+/// the answer text (see [`crate::stop`]).
 pub async fn run_job(
     host: Arc<EngineHost>,
     tokenizer: Arc<InklingTokenizer>,
@@ -220,18 +256,27 @@ pub async fn run_job(
     let mut decoder = ReplyDecoder::new(&tokenizer);
     let mut progress = Progress::new(prompt_len);
     let per_token = job.timings_per_token;
+    let mut matcher = StopMatcher::new(job.stop);
+    let stop_hit = CancellationToken::new();
     let cancel = async {
         tokio::select! {
             () = tx.closed() => {}
             () = shutdown.cancelled() => {}
+            () = stop_hit.cancelled() => {}
         }
     };
     let on_event = |ev: &Event| match ev {
         Event::T(id) => {
             progress.token();
             for d in decoder.push(*id) {
-                let t = per_token.then(|| progress.snapshot());
-                let _ = tx.send(JobMsg::Delta(d, t));
+                for d in route(&mut matcher, d) {
+                    let t = per_token.then(|| progress.snapshot());
+                    let _ = tx.send(JobMsg::Delta(d, t));
+                }
+            }
+            if matcher.hit() {
+                // `STOP`; the tokens the engine still sends before its `DONE` are dropped.
+                stop_hit.cancel();
             }
         }
         Event::Resume(n) => progress.resume(*n),
@@ -243,11 +288,25 @@ pub async fn run_job(
         .await;
     match result {
         Ok(generation) => {
-            for d in decoder.finish() {
+            let mut tail: Vec<Delta> = decoder
+                .finish()
+                .into_iter()
+                .flat_map(|d| route(&mut matcher, d))
+                .collect();
+            if !matcher.hit() {
+                let held = matcher.flush();
+                if !held.is_empty() {
+                    tail.push(Delta::Content(held));
+                }
+            }
+            for d in tail {
                 let t = per_token.then(|| progress.snapshot());
                 let _ = tx.send(JobMsg::Delta(d, t));
             }
-            let _ = tx.send(JobMsg::Done(generation));
+            let _ = tx.send(JobMsg::Done {
+                generation,
+                stopped: matcher.hit(),
+            });
         }
         Err(ClientError::Engine(text)) => {
             // `ERR fatal ...` is followed by the engine's exit.

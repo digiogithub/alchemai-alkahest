@@ -28,6 +28,7 @@ pub mod error;
 pub mod reply;
 pub mod request;
 pub mod server;
+pub mod stop;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};

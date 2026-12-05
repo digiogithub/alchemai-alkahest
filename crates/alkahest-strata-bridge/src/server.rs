@@ -279,6 +279,7 @@ async fn chat(State(s): State<AppState>, body: Bytes) -> Result<Response, ApiErr
         max_new,
         opts: req.sampling.clone(),
         timings_per_token: req.timings_per_token,
+        stop: req.stop.clone(),
     };
     let prompt_len = job.ids.len();
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -313,9 +314,16 @@ async fn collect_response(
     while let Some(msg) = rx.recv().await {
         match msg {
             JobMsg::Delta(d, _) => reply.push(d),
-            JobMsg::Done(g) => {
+            JobMsg::Done {
+                generation: g,
+                stopped,
+            } => {
                 let t = Timings::from_done(&g.done, prompt_len);
-                let finish = finish_reason(&g.done.reason, !reply.tool_calls.is_empty());
+                let finish = if stopped {
+                    "stop"
+                } else {
+                    finish_reason(&g.done.reason, !reply.tool_calls.is_empty())
+                };
                 return Ok(Json(meta.completion(&reply, finish, &t)).into_response());
             }
             JobMsg::Failed(e) => return Err(e),
@@ -347,9 +355,13 @@ fn stream_response(
                     }
                     yield Ok(sse(&chunk));
                 }
-                JobMsg::Done(g) => {
+                JobMsg::Done { generation: g, stopped } => {
                     let t = Timings::from_done(&g.done, prompt_len);
-                    let finish = finish_reason(&g.done.reason, tool_calls);
+                    let finish = if stopped {
+                        "stop"
+                    } else {
+                        finish_reason(&g.done.reason, tool_calls)
+                    };
                     let mut last = meta.chunk(json!({}), Some(finish));
                     last["timings"] = t.to_json();
                     if include_usage {

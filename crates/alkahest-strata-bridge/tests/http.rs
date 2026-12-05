@@ -521,3 +521,76 @@ async fn serve_returns_when_the_engine_fails_to_start() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A text reply of `text` followed by a long tail, so a stop string ends it well before the
+/// engine would.
+fn text_with_tail(text: &str) -> Vec<i32> {
+    let mut ids = vec![MM, TEXT];
+    ids.extend(bytes(text));
+    ids.extend(std::iter::repeat_n(97, 2000));
+    ids.extend([END, EOS]);
+    ids
+}
+
+#[tokio::test]
+async fn stop_string_trims_the_answer_and_stops_the_engine() {
+    let ids = text_with_tail("Hello END world");
+    let b = Bridge::start(&["--script", &script(&ids), "--token-delay-ms", "2"]).await;
+    let mut body = chat_body("hi");
+    body["stop"] = json!(["NOPE", "END"]);
+    let (status, doc) = b.post("/v1/chat/completions", &body).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["choices"][0]["message"]["content"], json!("Hello "));
+    assert_eq!(doc["choices"][0]["finish_reason"], json!("stop"));
+    assert!(b.engine_log().contains("< STOP"), "{}", b.engine_log());
+    // Fewer tokens than the script holds: the engine was stopped, not run to the end.
+    assert!(doc["usage"]["completion_tokens"].as_u64().unwrap() < ids.len() as u64);
+    // The engine drained: the next request runs.
+    let mut next = chat_body("again");
+    next["max_tokens"] = json!(3);
+    let (status, doc) = b.post("/v1/chat/completions", &next).await;
+    assert_eq!(status, 200, "{doc}");
+}
+
+#[tokio::test]
+async fn streamed_stop_split_across_tokens_is_never_sent() {
+    // Every byte is one token in the synthetic tokenizer, so `</s>` arrives in four pieces.
+    let ids = text_with_tail("abc </x </s> rest");
+    let b = Bridge::start(&["--script", &script(&ids), "--token-delay-ms", "2"]).await;
+    let mut body = chat_body("hi");
+    body["stream"] = json!(true);
+    body["stop"] = json!("</s>");
+    let (status, events) = b.stream(&body).await;
+    assert_eq!(status, 200);
+    assert_eq!(events.last(), Some(&json!("[DONE]")));
+    let mut content = String::new();
+    let mut finish = Vec::new();
+    for ev in &events[..events.len() - 1] {
+        if let Some(c) = ev["choices"][0]["delta"]["content"].as_str() {
+            assert!(
+                !c.contains('<') || c.contains("</x"),
+                "a stop prefix leaked: {c:?}"
+            );
+            content.push_str(c);
+        }
+        if let Some(f) = ev["choices"][0]["finish_reason"].as_str() {
+            finish.push(f.to_owned());
+        }
+    }
+    assert_eq!(content, "abc </x ");
+    assert_eq!(finish, ["stop"]);
+}
+
+#[tokio::test]
+async fn stop_strings_ignore_the_reasoning() {
+    let ids = think_then_text("think END more", "answer");
+    let b = Bridge::start(&["--script", &script(&ids)]).await;
+    let mut body = chat_body("hi");
+    body["stop"] = json!("END");
+    let (status, doc) = b.post("/v1/chat/completions", &body).await;
+    assert_eq!(status, 200, "{doc}");
+    let m = &doc["choices"][0]["message"];
+    assert_eq!(m["reasoning_content"], json!("think END more"));
+    assert_eq!(m["content"], json!("answer"));
+    assert_eq!(doc["choices"][0]["finish_reason"], json!("stop"));
+}
