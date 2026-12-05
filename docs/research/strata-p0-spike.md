@@ -134,3 +134,19 @@ The end-to-end run through Alkahest used `harness-hub/inkling-2-mini-pi-adapted:
 with the LoRA, the projector, the DSpark drafter and 65k context, at the default 80% VRAM
 share. It loaded with `--fit-target 4954` and generated 20.4 t/s. The previous plan was
 `-ngl 23`, which failed to load.
+
+### Strata against `--fit` at the same VRAM
+
+Peak VRAM was sampled every second with `nvidia-smi`, minus the 0.9 GB that other processes
+used.
+
+| VRAM | llama.cpp `--fit` | llama.cpp `moe_cache` | Strata |
+|---|---|---|---|
+| about 14 to 15 GB | **35.1** t/s (15.4 GB) | 19.2 (16.1 GB) | 33.2 (`--vram-experts-gb 8`, 14.2 GB) |
+| about 10 to 12 GB | 9.5 (11.5 GB) | 12.9 (12.0 GB) | **29.0** (`--vram-experts-gb 4`, 10.1 GB) |
+
+With `--fit`, Strata only pays off when a large share of the experts cannot stay on the GPU.
+For Inkling UD-Q4_K_XL, that is below about 12 GB of VRAM: there Strata is 3x faster, with
+4x the prompt speed. With moderate pressure, llama.cpp `--fit` is level or ahead. P3
+auto-selection should therefore use the share of expert bytes that `--fit` would leave in RAM
+(the estimator's `host_expert_blocks`), not a plain "does not fit" test.
