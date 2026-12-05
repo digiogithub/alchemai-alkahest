@@ -307,7 +307,12 @@ async fn busy_ollama_port_is_skipped_without_error() {
     assert_eq!(doc["ollama_port_status"]["state"], "skipped", "{doc}");
     stop_server(&mut child);
     let status = child.wait().unwrap();
+    // Windows has no SIGTERM: `stop_server` ends with TerminateProcess, exit code 1. The
+    // graceful exit code is covered by the Unix signal tests above.
+    #[cfg(unix)]
     assert!(status.success(), "{status:?}");
+    #[cfg(not(unix))]
+    let _ = status;
     let mut err = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut err).unwrap();
     assert!(err.contains("is in use, not taken over"), "{err}");
