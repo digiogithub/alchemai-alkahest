@@ -122,6 +122,19 @@ jobs:
         with:
           tool: cargo-packager@0.11.8
 
+      # cargo-packager 0.11.8 downloads AppRun with mode 0764 and copies it into the AppDir;
+      # appimagetool's continuous build (since 2026-11) refuses an AppRun below 0755. The
+      # packager only downloads a tool that is missing from its cache, so seed AppRun there
+      # with the mode appimagetool wants.
+      - name: Seed the AppImage AppRun with mode 0755
+        if: matrix.desktop
+        run: |
+          dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/AppRun-x86_64" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 0755 "$dir/AppRun-x86_64"
+
       - name: Bundle (headless tar.gz + rpm; on x86_64 also .deb, .AppImage and the desktop rpm)
         run: |
           if [ "${{ matrix.desktop }}" = "true" ]; then
