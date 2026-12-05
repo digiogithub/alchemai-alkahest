@@ -213,7 +213,7 @@ pub fn placement(
                 } else {
                     usable_vram
                 },
-                vram_fraction: opts.memory_fraction,
+                vram_fraction: vram_fraction(model, opts, usable_vram),
                 ..EstimateConfig::default()
             };
             estimate(profile, &cfg)
@@ -277,6 +277,39 @@ fn ggml_workload(model: &ResolvedModel) -> Option<GgmlWorkload> {
     }
 }
 
+/// Whether llama.cpp's `--fit` places the model: an automatic offload of a GGUF model on a
+/// GPU (ALK-US-0156).
+fn fitted(model: &ResolvedModel) -> bool {
+    gpu_policy(model) == GpuLayers::Auto && model.profile.is_some()
+}
+
+/// VRAM always kept back from a fitted model: llama.cpp's own `--fit` margin.
+pub const FIT_RESERVE_MIN_BYTES: u64 = 1 << 30;
+/// Share of the usable VRAM kept back from a fitted model when that is more than
+/// [`FIT_RESERVE_MIN_BYTES`].
+pub const FIT_RESERVE_SHARE: f64 = 0.05;
+
+/// Share of `usable_vram` the model may take. A fitted model leaves `max(1 GiB, 5%)`: llama.cpp
+/// measures its real allocation, so the 20% headroom the estimate-only engines need would
+/// leave a quarter of the card idle (ADR 0010, product owner decision 2026-12-05, #2897).
+/// Every other model uses `memory_fraction`.
+pub fn vram_fraction(model: &ResolvedModel, opts: &SchedulerOptions, usable_vram: u64) -> f64 {
+    if !fitted(model) {
+        return opts.memory_fraction;
+    }
+    fit_vram_fraction(usable_vram)
+}
+
+/// The share of `usable_vram` a model placed by `--fit` may take: all but
+/// `max(1 GiB, 5%)`.
+pub fn fit_vram_fraction(usable_vram: u64) -> f64 {
+    if usable_vram == 0 {
+        return 0.0;
+    }
+    let reserve = ((usable_vram as f64 * FIT_RESERVE_SHARE) as u64).max(FIT_RESERVE_MIN_BYTES);
+    (usable_vram.saturating_sub(reserve) as f64 / usable_vram as f64).clamp(0.0, 1.0)
+}
+
 /// Whether a speculative drafter is loaded next to the model.
 fn has_drafter(model: &ResolvedModel) -> bool {
     model.request.draft_path.is_some() && model.request.settings.draft != Some(false)
@@ -300,7 +333,7 @@ pub fn fit_target_mib(
     usable_vram: u64,
     fraction: f64,
 ) -> Option<u64> {
-    if gpu_policy(model) != GpuLayers::Auto || model.profile.is_none() {
+    if !fitted(model) {
         return None;
     }
     let budget = (usable_vram as f64 * fraction.clamp(0.0, 1.0)) as u64;

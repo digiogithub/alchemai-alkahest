@@ -1,8 +1,8 @@
 # ADR 0010: automatic GGUF placement by llama.cpp `--fit`, inside Alkahest's budget
 
 Status: accepted 2026-12-05. The product owner approved ALK-US-0156 as the next block in
-agentd message #2893. The VRAM share stays at 80%; whether to lower the reserve is an open
-question (see Consequences).
+agentd message #2893. The VRAM reserve for fitted placement is superseded by
+[[0011-vram-reserve-for-fitted-placement]] (`max(1 GiB, 5%)`, configurable `memory_fraction`).
 
 - Story: [[ALK-US-0156]].
 - Requirement: [[ALK-SP-0004]] R3 (memory-aware admission). The behaviour is unchanged: the

@@ -277,7 +277,7 @@ async fn automatic_gpu_layers_offload_what_fits() {
         gpu_count: 1,
     };
     // Plenty of VRAM: llama.cpp's `--fit` places the model and leaves what Alkahest keeps
-    // back: 20% of the 24 GiB free (ALK-US-0156).
+    // back: max(1 GiB, 5%) of the 24 GiB free, 1228.8 MiB rounded up (ALK-US-0156).
     let (b, probe, s) = setup(
         &[("a", four_gib(true))],
         gpu(24),
@@ -286,7 +286,7 @@ async fn automatic_gpu_layers_offload_what_fits() {
     drop(s.acquire("a", &none(), None).await.unwrap());
     let req = b.last_request();
     assert_eq!(req.settings.gpu_layers, None);
-    assert_eq!(req.fit_target_mib, Some(24 * 1024 / 5 + 1));
+    assert_eq!(req.fit_target_mib, Some(1229));
     s.unload("a").await.unwrap();
 
     // 2 GiB free: still fitted, never with less than llama.cpp's own 1 GiB margin; the
@@ -374,4 +374,18 @@ fn fit_target_leaves_the_reserve_and_the_drafter_context() {
     // An explicit layer count is not fitted.
     model.request.settings.gpu_layers = Some(10);
     assert_eq!(fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8), None);
+}
+
+/// A model placed by `--fit` keeps back `max(1 GiB, 5%)` of the usable VRAM; the fraction
+/// for estimate-only placements stays `memory_fraction` (product owner, 2026-12-05).
+#[test]
+fn fitted_models_keep_back_one_gib_or_five_percent() {
+    use alkahest_sched::admission::fit_vram_fraction;
+    // 8 GiB: 1 GiB is more than 5%.
+    assert!((fit_vram_fraction(8 * GIB) - 0.875).abs() < 1e-9);
+    // 40 GiB: 5% (2 GiB) is more than 1 GiB.
+    assert!((fit_vram_fraction(40 * GIB) - 0.95).abs() < 1e-9);
+    // Less than the reserve: nothing.
+    assert_eq!(fit_vram_fraction(GIB / 2), 0.0);
+    assert_eq!(fit_vram_fraction(0), 0.0);
 }

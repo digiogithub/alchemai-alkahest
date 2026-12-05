@@ -35,6 +35,7 @@ Sections are TOML tables: `server.port` is `port` under `[server]`. A key shown 
 | `scheduler.max_loaded` | u32 | `0` | Maximum models loaded at once; `0` lets the scheduler decide from memory. |
 | `scheduler.num_parallel` | u32 | `0` | Parallel requests per loaded model; `0` lets the scheduler decide. |
 | `scheduler.max_queue` | u32 | `512` | Requests allowed to wait for a model before new ones get HTTP 503. |
+| `scheduler.memory_fraction` | MemoryFraction | `0.8` | Share of free memory a load may use: always for RAM, and for VRAM where the engine cannot measure its own allocation. An automatic GGUF offload, which llama.cpp's `--fit` measures, keeps back only `max(1 GiB, 5%)` of the VRAM instead (ADR 0010). |
 | `engines.dir` | optional PathBuf | unset | Where recipes install engines. Default: `<data_dir>/engines`. |
 | `engines.overrides.<id>.path` | optional PathBuf | unset | Use this executable instead of the one the recipe installed. |
 | `engines.overrides.<id>.extra_args` | list of String | unset | Extra command-line arguments appended when the engine is started, before the per-model `extra_args` of the model being loaded. |
@@ -78,6 +79,7 @@ These win over every file.
 | `ALKAHEST_OLLAMA_COMPAT` | `server.ollama_compat` |
 | `ALKAHEST_KEEP_ALIVE` | `scheduler.keep_alive` |
 | `ALKAHEST_MAX_LOADED_MODELS` | `scheduler.max_loaded` |
+| `ALKAHEST_MEMORY_FRACTION` | `scheduler.memory_fraction` |
 | `ALKAHEST_NUM_PARALLEL` | `scheduler.num_parallel` |
 | `ALKAHEST_MAX_QUEUE` | `scheduler.max_queue` |
 | `ALKAHEST_ENGINES_DIR` | `engines.dir` |

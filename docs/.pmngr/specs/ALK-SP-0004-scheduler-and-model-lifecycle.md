@@ -5,7 +5,7 @@ title: Scheduler and model lifecycle
 status: backlog
 labels: [sched]
 created: 2026-10-16T22:37:34Z
-updated: 2026-12-05T07:17:22Z
+updated: 2026-12-05T08:45:33Z
 requirements:
   R1:
     status: backlog
@@ -35,14 +35,18 @@ requirements:
     trace:
       code:
         - crates/alkahest-sched/src/memory.rs#MemoryEstimate
+        - crates/alkahest-sched/src/memory.rs#MemoryEstimate::fits_split
         - crates/alkahest-sched/src/memory.rs#ModelProfile
         - crates/alkahest-sched/src/memory.rs#estimate_ggml
         - crates/alkahest-sched/src/memory.rs#auto_placement
         - crates/alkahest-sched/src/admission.rs#placement
         - crates/alkahest-sched/src/admission.rs#fit_target_mib
+        - crates/alkahest-sched/src/admission.rs#vram_fraction
+        - crates/alkahest-sched/src/admission.rs#fit_vram_fraction
         - crates/alkahest-sched/src/admission.rs#pick_victim
         - crates/alkahest-sched/src/admission.rs#SystemMemoryProbe
         - crates/alkahest-sched/src/scheduler.rs#admit
+        - crates/alkahest-core/src/config.rs#MemoryFraction
         - crates/alkahest-sysinfo/src/memory.rs#MemoryMonitor
         - crates/alkahest-sysinfo/src/nvidia.rs#Session
         - crates/alkahest-gguf/src/reader.rs#Gguf::tensor_sizes
@@ -61,6 +65,8 @@ requirements:
         - crates/alkahest-sched/tests/admission.rs#max_loaded_evicts_least_recently_used_idle_model
         - crates/alkahest-sched/tests/admission.rs#automatic_gpu_layers_offload_what_fits
         - crates/alkahest-sched/tests/admission.rs#fit_target_leaves_the_reserve_and_the_drafter_context
+        - crates/alkahest-sched/tests/admission.rs#fitted_models_keep_back_one_gib_or_five_percent
+        - crates/alkahest-core/src/config.rs#memory_fraction_is_configurable_and_validated
         - crates/alkahest-gguf/tests/gguf_reader.rs#unknown_tensor_types_are_sized_by_their_offsets
         - crates/alkahest/tests/gpu_vram.rs#nvml_reports_the_vram_of_a_cuda_llama_server
   R4:
@@ -159,11 +165,15 @@ The scheduler SHALL unload a model after it has been idle for its keep-alive (de
 
 ### ALK-SP-0004.R3 — Memory-aware admission and eviction
 
-Before loading, the scheduler SHALL estimate the model's RAM and VRAM need and, if it does not fit within the configured fraction of free memory or the max loaded models limit, evict idle models least recently used first; if it still does not fit it SHALL answer 503 with the reason.
+Before loading, the scheduler SHALL estimate the model's RAM and VRAM need and, if it does not fit within the configured fraction of free memory (`[scheduler] memory_fraction`, default 0.8) or the max loaded models limit, evict idle models least recently used first; if it still does not fit it SHALL answer 503 with the reason. When the engine measures its own GPU placement (an automatic GGUF offload placed by llama.cpp `--fit`), the VRAM reserve SHALL be `max(1 GiB, 5%)` of the usable VRAM instead of the configured fraction; RAM always uses the configured fraction (ADR 0011).
 
 #### Scenario: eviction
 - **WHEN** a new model does not fit and an idle model is loaded
 - **THEN** the idle model is unloaded first
+
+#### Scenario: fitted placement keeps a small reserve
+- **WHEN** a GGUF model with automatic GPU placement loads on a GPU with 24 GiB free
+- **THEN** llama.cpp is asked to leave `max(1 GiB, 5%)` free (`--fit-target 1229`)
 
 ### ALK-SP-0004.R4 — Queues and concurrency
 

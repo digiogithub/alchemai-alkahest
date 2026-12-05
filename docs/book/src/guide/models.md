@@ -221,14 +221,17 @@ small model). Adapters and the drafter count towards the memory a model needs be
 
 With `gpu_layers` unset, a GGUF model on a GPU is placed by llama.cpp's own `--fit`, which
 measures the real allocation. Alkahest passes `--fit-target` so that the model stays within
-its share of the free VRAM, which is 80% of what other loaded models leave. The margin also
-covers what llama.cpp cannot measure, such as the context of a block drafter. When the whole
-model does not fit:
+what Alkahest keeps back. Because `--fit` measures the real allocation, the reserve is small:
+`max(1 GiB, 5%)` of the VRAM that other loaded models leave. A block drafter adds 1 GiB more,
+for the context llama.cpp cannot measure. Engines that cannot measure their own allocation keep
+the larger `[scheduler] memory_fraction` share (0.8 by default, also
+`ALKAHEST_MEMORY_FRACTION`), which also bounds RAM. When the whole model does not fit:
 
 - a mixture-of-experts model keeps the experts of its first layers in RAM and everything else
   on the GPU;
 - a dense model keeps its first layers on the CPU.
 
 On a 20 GiB card, Inkling 2 Mini with its adapter and drafter at 65k context now generates
-20 tokens/s. The old fixed layer split planned 4.9 tokens/s, then failed to load. A `gpu_layers` value turns `--fit` off. `moe_cache` keeps every expert in RAM and
+20 tokens/s. The old fixed layer split planned 4.9 tokens/s, then failed to load. A
+`gpu_layers` value turns `--fit` off. `moe_cache` keeps every expert in RAM and
 offloads the rest of the model whole.

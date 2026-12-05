@@ -534,8 +534,20 @@ impl MemoryEstimate {
 
     /// Admission check (ALK-SP-0004.R3): both pools must fit the given fraction of what is free.
     pub fn fits(&self, free_ram_bytes: u64, free_vram_bytes: u64, fraction: f64) -> bool {
-        let cap = |free: u64| (free as f64 * fraction) as u64;
-        self.ram_bytes <= cap(free_ram_bytes) && self.vram_bytes <= cap(free_vram_bytes)
+        self.fits_split(free_ram_bytes, free_vram_bytes, fraction, fraction)
+    }
+
+    /// [`Self::fits`] with separate shares for RAM and VRAM.
+    pub fn fits_split(
+        &self,
+        free_ram_bytes: u64,
+        free_vram_bytes: u64,
+        ram_fraction: f64,
+        vram_fraction: f64,
+    ) -> bool {
+        let cap = |free: u64, f: f64| (free as f64 * f) as u64;
+        self.ram_bytes <= cap(free_ram_bytes, ram_fraction)
+            && self.vram_bytes <= cap(free_vram_bytes, vram_fraction)
     }
 }
 

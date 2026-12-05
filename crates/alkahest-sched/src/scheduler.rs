@@ -38,11 +38,11 @@ use tokio::time::Instant;
 
 use crate::admission::{
     Accounted, Candidate, MemoryProbe, MemorySnapshot, SystemMemoryProbe, fit_target_mib,
-    launch_gpu_layers, max_loaded, pick_victim, placement, usable,
+    launch_gpu_layers, max_loaded, pick_victim, placement, usable, vram_fraction,
 };
 use crate::backend::{EngineInstance, ModelBackend, ResolvedModel};
 use crate::error::{Result, SchedError};
-use crate::memory::{DEFAULT_VRAM_FRACTION, MemoryEstimate};
+use crate::memory::MemoryEstimate;
 use crate::metrics::{
     ModelState, ModelStatus, Processor, SchedulerSnapshot, Usage, render_prometheus, rfc3339,
 };
@@ -69,7 +69,9 @@ pub struct SchedulerOptions {
     pub load_timeout: Duration,
     /// Crash-loop guard consulted before reloading a crashed model.
     pub restart: RestartPolicy,
-    /// Share of free RAM and VRAM a load may use (Ollama-style 80% rule).
+    /// Share of free RAM a load may use, and of free VRAM where the engine cannot measure its
+    /// own allocation (Ollama-style 80% rule; `[scheduler] memory_fraction`). Automatic GGUF
+    /// offloads use [`crate::admission::vram_fraction`] instead.
     pub memory_fraction: f64,
 }
 
@@ -90,7 +92,7 @@ impl SchedulerOptions {
             default_context: DEFAULT_CONTEXT_LENGTH,
             load_timeout: DEFAULT_LOAD_TIMEOUT,
             restart: RestartPolicy::default(),
-            memory_fraction: DEFAULT_VRAM_FRACTION,
+            memory_fraction: c.memory_fraction.get(),
         }
     }
 
@@ -633,8 +635,9 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<(MemoryEstima
             let est = placement(&runner.model, &inner.opts, usable_vram);
             let limit = max_loaded(&inner.opts, &snap);
             let count_ok = others.len() < limit;
-            if count_ok && est.fits(usable_ram, usable_vram, fraction) {
-                let fit = fit_target_mib(&runner.model, snap.free_vram, usable_vram, fraction);
+            let vram_frac = vram_fraction(&runner.model, &inner.opts, usable_vram);
+            if count_ok && est.fits_split(usable_ram, usable_vram, fraction, vram_frac) {
+                let fit = fit_target_mib(&runner.model, snap.free_vram, usable_vram, vram_frac);
                 Admission::Admit(est, fit)
             } else {
                 let victim =
@@ -659,7 +662,12 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<(MemoryEstima
                     ..snap
                 };
                 let est_empty = placement(&runner.model, &inner.opts, empty.free_vram);
-                let could_fit = est_empty.fits(empty.free_ram, empty.free_vram, fraction);
+                let could_fit = est_empty.fits_split(
+                    empty.free_ram,
+                    empty.free_vram,
+                    fraction,
+                    vram_fraction(&runner.model, &inner.opts, empty.free_vram),
+                );
                 let fail = |reason: String| {
                     if count_ok {
                         SchedError::InsufficientMemory {

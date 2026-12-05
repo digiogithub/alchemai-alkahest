@@ -676,6 +676,10 @@ pub struct SchedulerConfig {
     pub num_parallel: u32,
     /// Requests allowed to wait for a model before new ones get HTTP 503.
     pub max_queue: u32,
+    /// Share of free memory a load may use: always for RAM, and for VRAM where the engine
+    /// cannot measure its own allocation. An automatic GGUF offload, which llama.cpp's
+    /// `--fit` measures, keeps back only `max(1 GiB, 5%)` of the VRAM instead (ADR 0010).
+    pub memory_fraction: MemoryFraction,
 }
 
 impl Default for SchedulerConfig {
@@ -685,7 +689,54 @@ impl Default for SchedulerConfig {
             max_loaded: 0,
             num_parallel: 0,
             max_queue: 512,
+            memory_fraction: MemoryFraction::DEFAULT,
         }
+    }
+}
+
+/// A share of memory in `(0, 1]`, as `[scheduler] memory_fraction = 0.8`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct MemoryFraction(f64);
+
+// The value is validated to be finite, so equality is total.
+impl Eq for MemoryFraction {}
+
+impl MemoryFraction {
+    /// Ollama-style 80% rule.
+    pub const DEFAULT: Self = Self(0.8);
+
+    /// A fraction in `(0, 1]`; anything else is refused.
+    pub fn new(v: f64) -> Result<Self, String> {
+        if v.is_finite() && v > 0.0 && v <= 1.0 {
+            Ok(Self(v))
+        } else {
+            Err(format!("memory_fraction must be in (0, 1], got {v}"))
+        }
+    }
+
+    /// The share as a number.
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Default for MemoryFraction {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl TryFrom<f64> for MemoryFraction {
+    type Error = String;
+    fn try_from(v: f64) -> Result<Self, String> {
+        Self::new(v)
+    }
+}
+
+impl From<MemoryFraction> for f64 {
+    fn from(f: MemoryFraction) -> f64 {
+        f.0
     }
 }
 
@@ -947,7 +998,8 @@ impl Config {
     ///
     /// Recognised: `ALKAHEST_HOST`, `ALKAHEST_MODELS`, `ALKAHEST_OLLAMA_MODELS`,
     /// `ALKAHEST_OLLAMA_ENABLED`, `ALKAHEST_OLLAMA_COMPAT`, `ALKAHEST_KEEP_ALIVE`, `ALKAHEST_MAX_LOADED_MODELS`,
-    /// `ALKAHEST_NUM_PARALLEL`, `ALKAHEST_MAX_QUEUE`, `ALKAHEST_ENGINES_DIR`,
+    /// `ALKAHEST_NUM_PARALLEL`, `ALKAHEST_MAX_QUEUE`, `ALKAHEST_MEMORY_FRACTION`,
+    /// `ALKAHEST_ENGINES_DIR`,
     /// `ALKAHEST_HF_ENDPOINT`, `ALKAHEST_PULL_MAX_BPS`, `ALKAHEST_LOG`, `ALKAHEST_LOG_FORMAT`, `ALKAHEST_LOG_DIR`.
     /// (`ALKAHEST_HOME` and `ALKAHEST_CONFIG` are consumed earlier, by path discovery and
     /// [`load`].)
@@ -998,6 +1050,14 @@ impl Config {
         }
         if let Some(v) = get("ALKAHEST_MAX_LOADED_MODELS") {
             self.scheduler.max_loaded = uint("ALKAHEST_MAX_LOADED_MODELS", &v)?;
+        }
+        if let Some(v) = get("ALKAHEST_MEMORY_FRACTION") {
+            self.scheduler.memory_fraction = v
+                .trim()
+                .parse::<f64>()
+                .map_err(|e| e.to_string())
+                .and_then(MemoryFraction::new)
+                .map_err(|e| invalid("ALKAHEST_MEMORY_FRACTION", &v, &e))?;
         }
         if let Some(v) = get("ALKAHEST_NUM_PARALLEL") {
             self.scheduler.num_parallel = uint("ALKAHEST_NUM_PARALLEL", &v)?;
@@ -1399,6 +1459,26 @@ mod tests {
             .apply_env(&fake(&[("ALKAHEST_PULL_MAX_BPS", "fast")]))
             .unwrap_err();
         assert!(err.to_string().contains("ALKAHEST_PULL_MAX_BPS"));
+    }
+
+    #[test]
+    fn memory_fraction_is_configurable_and_validated() {
+        let mut c = Config::default();
+        assert_eq!(c.scheduler.memory_fraction.get(), 0.8);
+        c.apply_env(&fake(&[("ALKAHEST_MEMORY_FRACTION", "0.9")]))
+            .unwrap();
+        assert_eq!(c.scheduler.memory_fraction.get(), 0.9);
+        for bad in ["0", "1.5", "nan", "x"] {
+            assert!(
+                Config::default()
+                    .apply_env(&fake(&[("ALKAHEST_MEMORY_FRACTION", bad)]))
+                    .is_err(),
+                "{bad}"
+            );
+        }
+        let parsed: SchedulerConfig = toml::from_str("memory_fraction = 0.7").unwrap();
+        assert_eq!(parsed.memory_fraction.get(), 0.7);
+        assert!(toml::from_str::<SchedulerConfig>("memory_fraction = 2.0").is_err());
     }
 
     #[test]

@@ -504,6 +504,13 @@ pub(super) fn estimate_document(
             .or(settings.flash_attention)
             .unwrap_or(true),
         mmproj_bytes: projector_bytes,
+        // An automatic offload is placed by llama.cpp's `--fit`, which keeps back only
+        // `max(1 GiB, 5%)` of the VRAM (ADR 0010); other placements use the 80% rule.
+        vram_fraction: if policy == GpuLayers::Auto {
+            alkahest_sched::admission::fit_vram_fraction(free_vram)
+        } else {
+            alkahest_sched::memory::DEFAULT_VRAM_FRACTION
+        },
         draft,
         moe_cache: settings
             .moe_cache
@@ -527,7 +534,12 @@ pub(super) fn estimate_document(
         "estimate": est,
         "free_vram_bytes": free_vram,
         "available_ram_bytes": ram,
-        "fits": est.fits(ram.unwrap_or(u64::MAX), free_vram, cfg.vram_fraction),
+        "fits": est.fits_split(
+            ram.unwrap_or(u64::MAX),
+            free_vram,
+            alkahest_sched::memory::DEFAULT_VRAM_FRACTION,
+            cfg.vram_fraction,
+        ),
     }))
 }
 
