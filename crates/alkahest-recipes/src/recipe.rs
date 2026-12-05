@@ -17,6 +17,7 @@
 //! sha256 = "..."
 //! format = "tar.gz"
 //! strip_components = 1
+//! exclude = ["libgomp.so.1"]  # optional: bundled files not to install
 //!
 //! [variants."cuda12.4"]
 //! accelerator = "cuda"
@@ -139,6 +140,11 @@ pub struct Asset {
     /// one directory).
     #[serde(default)]
     pub strip_components: usize,
+    /// Files of the archive (paths after `strip_components`) that are not installed: removed
+    /// right after unpacking. For bundled libraries Alkahest must not redistribute, such as the
+    /// GPL `libgomp.so.1` in Strata's Linux packages, which the system copy replaces (ADR 0009).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
 }
 
 /// An extra archive unpacked into the same install directory as the engine archive: the CUDA
@@ -199,6 +205,7 @@ impl Companion {
             size: self.size,
             format: self.format,
             strip_components: self.strip_components,
+            exclude: Vec::new(),
         }
     }
 }
@@ -267,6 +274,7 @@ impl Dependency {
             size: self.size,
             format: self.format,
             strip_components: self.strip_components,
+            exclude: Vec::new(),
         }
     }
 }
@@ -555,6 +563,16 @@ fn looks_like_branch(rev: &str) -> bool {
     !(hex_id || rev.chars().any(|c| c.is_ascii_digit())) || rev.starts_with("refs/heads/")
 }
 
+/// Whether `p` is a non-empty relative path with no `..`, root or prefix component, so an
+/// `exclude` entry can only name a file inside the install directory.
+pub fn is_plain_relative(p: &str) -> bool {
+    let path = std::path::Path::new(p);
+    !p.is_empty()
+        && path
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 /// Checks the repository URL and the pinned ref of a `source` or `cargo` table; the error
 /// starts with the field name (`git must be ...`, `rev ... is not a valid ref`).
 fn check_git_ref(git: &str, rev: &str) -> std::result::Result<(), String> {
@@ -706,6 +724,11 @@ pub fn parse_recipes_with(text: &str, origin: RecipeOrigin) -> Result<ParsedReci
             }
             if !a.url.starts_with("https://") {
                 return Err(vbad(format!("{at}: url must be https")));
+            }
+            if let Some(x) = a.exclude.iter().find(|x| !is_plain_relative(x)) {
+                return Err(vbad(format!(
+                    "{at}: exclude `{x}` must be a relative path inside the archive"
+                )));
             }
         }
         for c in &v.companions {

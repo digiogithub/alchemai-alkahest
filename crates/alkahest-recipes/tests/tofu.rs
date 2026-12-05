@@ -40,6 +40,7 @@ async fn tofu_asset_installs_and_records_the_digest_it_hashed_to() {
         size: None,
         format: ArchiveFormat::TarGz,
         strip_components: 0,
+        exclude: Vec::new(),
     }];
     let engines = tempfile::tempdir().unwrap();
     let got = install(

@@ -43,8 +43,8 @@ pub use install::{
 };
 pub use recipe::{
     AcceleratorKind, ArchiveFormat, Asset, CargoBuild, Companion, Dependency, Host, ParsedRecipes,
-    Recipe, RecipeOrigin, SourceBuild, VenvBuild, parse_recipes, parse_recipes_with, select_native,
-    select_variant,
+    Recipe, RecipeOrigin, SourceBuild, VenvBuild, is_plain_relative, parse_recipes,
+    parse_recipes_with, select_native, select_variant,
 };
 pub use relocate::{EngineCopy, copy_installed};
 pub use runtime::{

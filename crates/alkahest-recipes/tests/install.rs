@@ -87,6 +87,7 @@ fn test_recipe(url: &str, bytes: &[u8], format: ArchiveFormat, strip: usize) -> 
             size: Some(bytes.len() as u64),
             format,
             strip_components: strip,
+            exclude: Vec::new(),
         }],
     }
 }
@@ -392,4 +393,40 @@ async fn real_cpu_llama_server_runs() {
     let text =
         String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(text.contains("version"), "{text}");
+}
+
+/// `exclude` drops bundled files the recipe must not install (Strata's GPL `libgomp.so.1`);
+/// a name the archive does not hold is not an error.
+#[tokio::test]
+async fn excluded_files_are_not_installed() {
+    let bytes = llama_like_tar_gz("llama-b1");
+    let server = serve(bytes.clone()).await;
+    let mut recipe = test_recipe(
+        &format!("{}/llama-b1-bin.tar.gz", server.uri()),
+        &bytes,
+        ArchiveFormat::TarGz,
+        1,
+    );
+    recipe.assets[0].exclude = vec!["libllama.so.0".into(), "licenses/GPL-3.txt".into()];
+    let engines = tempfile::tempdir().unwrap();
+    let got = install(
+        &recipe,
+        engines.path(),
+        &InstallOptions::default(),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(got.executable.is_file());
+    assert!(!got.dir.join("libllama.so.0").exists());
+}
+
+#[test]
+fn exclude_entries_must_stay_inside_the_archive() {
+    use alkahest_recipes::is_plain_relative;
+    assert!(is_plain_relative("libgomp.so.1"));
+    assert!(is_plain_relative("licenses/GPL-3.txt"));
+    for bad in ["", "../libgomp.so.1", "/etc/passwd", "a/../../b"] {
+        assert!(!is_plain_relative(bad), "{bad}");
+    }
 }

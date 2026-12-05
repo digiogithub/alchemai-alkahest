@@ -323,6 +323,19 @@ async fn fetch_and_unpack(
             archive: archive.clone(),
             reason: e.to_string(),
         })??;
+    // Files the recipe does not install (bundled libraries Alkahest must not ship). The
+    // paths were checked to be plain relative paths when the recipe was parsed.
+    for x in &asset.exclude {
+        if !crate::recipe::is_plain_relative(x) {
+            continue;
+        }
+        let path = dest.join(x);
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(RecipeError::io(&path, e)),
+        }
+    }
     // The archive is only a cache; keeping it would double the disk use.
     let _ = fs::remove_file(&archive);
     Ok(digest)

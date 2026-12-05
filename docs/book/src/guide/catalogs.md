@@ -22,6 +22,9 @@ ignored and never fetched.
 
 Write `engines/<id>.toml` in the recipe format described in [Engines and recipes](engines.md).
 In a catalog every download needs a `sha256` and an `https` URL; `tofu = true` is not accepted.
+An asset can list `exclude = ["path/in/archive", ...]`: files removed right after unpacking,
+for bundled libraries Alkahest must not redistribute. Strata's GPL `libgomp.so.1` is one
+example; the system copy is used instead.
 
 The `id` is either a built-in engine (`llama-cpp`, `prism-llama-cpp`, `vllm`, `whisper-cpp`,
 `stable-diffusion-cpp`), in which case the recipe adds versions or variants to it, or a new
