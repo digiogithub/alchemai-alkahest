@@ -118,11 +118,18 @@ pub fn parallel_slots(model: &ResolvedModel, opts: &SchedulerOptions) -> u32 {
 }
 
 /// Per-slot context length for `model`: the settings value, else the default capped by the
-/// trained context.
+/// trained context. The default is the scheduler's, except for the Strata engine, whose own
+/// default ([`alkahest_engine::STRATA_DEFAULT_CONTEXT`]) costs host RAM rather than VRAM (its
+/// K/V cache spills to host memory).
 pub fn context_length(model: &ResolvedModel, opts: &SchedulerOptions) -> u64 {
     model.request.settings.context_length.unwrap_or_else(|| {
+        let default = if model.engine == EngineId::Strata {
+            alkahest_engine::STRATA_DEFAULT_CONTEXT
+        } else {
+            opts.default_context
+        };
         let trained = model.profile.as_ref().and_then(|p| p.context_train);
-        trained.map_or(opts.default_context, |t| t.min(opts.default_context))
+        trained.map_or(default, |t| t.min(default))
     })
 }
 
@@ -548,6 +555,8 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
     let mut req = runner.launch.clone();
     req.settings.gpu_layers = launch_gpu_layers(&runner.model, &estimate);
     req.fit_target_mib = fit_target;
+    // Strata places experts itself; it gets the expert cap that fits the budget.
+    req.vram_experts_bytes = crate::admission::strata_experts_arg(&runner.model, &estimate);
     // vLLM claims a fixed share of the GPU; give it the share the estimate charged.
     if runner.model.dialect == alkahest_engine::ApiDialect::VllmOpenAi {
         req.gpu_memory_utilization = crate::safetensors::gpu_memory_utilization(
@@ -565,6 +574,7 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
         gpu_layers = estimate.gpu_layers,
         host_expert_blocks = estimate.host_expert_blocks,
         fit_target_mib = ?fit_target,
+        vram_experts_bytes = ?req.vram_experts_bytes,
         "loading model"
     );
     let engine = inner.backend.launch(&runner.model, req).await?;
@@ -637,7 +647,11 @@ async fn admit(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<(MemoryEstima
             let count_ok = others.len() < limit;
             let vram_frac = vram_fraction(&runner.model, &inner.opts, usable_vram);
             if count_ok && est.fits_split(usable_ram, usable_vram, fraction, vram_frac) {
-                let fit = fit_target_mib(&runner.model, snap.free_vram, usable_vram, vram_frac);
+                let fit = if runner.model.engine == EngineId::Strata {
+                    crate::admission::strata_reserve_mib(snap.free_vram, &est)
+                } else {
+                    fit_target_mib(&runner.model, snap.free_vram, usable_vram, vram_frac)
+                };
                 Admission::Admit(est, fit)
             } else {
                 let victim =

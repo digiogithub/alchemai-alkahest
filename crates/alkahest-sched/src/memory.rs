@@ -522,7 +522,8 @@ pub struct MemoryEstimate {
     /// Blocks (counted from the first) whose experts stay in RAM while the rest of the block
     /// runs on the GPU: llama.cpp's `--fit` overflow, or every block with `moe_cache`.
     pub host_expert_blocks: u32,
-    /// GPU expert cache bytes (`moe_cache`), 0 without one.
+    /// GPU expert cache bytes (`moe_cache`), or the expert bytes the Strata engine keeps on
+    /// the GPU (`--vram-experts-gb`); 0 without either.
     pub moe_cache_bytes: u64,
 }
 

@@ -194,6 +194,11 @@ pub fn placement(
             .and_then(KvCacheType::parse)
             .unwrap_or_default()
     };
+    if model.engine == EngineId::Strata
+        && let Some(profile) = &model.profile
+    {
+        return strata_estimate(model, profile, opts, usable_vram);
+    }
     match &model.profile {
         Some(profile) => {
             let cfg = EstimateConfig {
@@ -262,6 +267,70 @@ pub fn placement(
     }
 }
 
+/// The Strata engine's placement ([`crate::strata`]) as a [`MemoryEstimate`]: the expert cap
+/// that fits `usable_vram * memory_fraction` (or the `moe_cache` setting in MiB, which then
+/// is the explicit `--vram-experts-gb`), charged as trunk + experts + overhead in VRAM and the
+/// host experts plus the host K/V cache in RAM. `moe_cache_bytes` carries the expert bytes on
+/// the GPU, which the scheduler passes to the engine.
+fn strata_estimate(
+    model: &ResolvedModel,
+    profile: &crate::memory::ModelProfile,
+    opts: &SchedulerOptions,
+    usable_vram: u64,
+) -> MemoryEstimate {
+    let on_gpu = gpu_policy(model) != GpuLayers::None;
+    let budget = (usable_vram as f64 * opts.memory_fraction.clamp(0.0, 1.0)) as u64;
+    let cap_override = match model
+        .request
+        .settings
+        .moe_cache
+        .as_deref()
+        .map(MoeCache::parse)
+    {
+        Some(Some(MoeCache::Bytes(b))) => Some(b),
+        _ => None,
+    };
+    let context = context_length(model, opts);
+    let p = crate::strata::placement(profile, budget, context, cap_override, on_gpu);
+    MemoryEstimate {
+        weights_bytes: profile.weights_bytes(),
+        kv_bytes: p.host_kv_bytes,
+        compute_bytes: 0,
+        mmproj_bytes: 0,
+        total_layers: profile.block_count,
+        gpu_layers: if on_gpu { profile.block_count } else { 0 },
+        output_on_gpu: on_gpu,
+        vram_bytes: p.vram_bytes,
+        ram_bytes: p.ram_bytes,
+        host_expert_blocks: 0,
+        moe_cache_bytes: p.gpu_expert_bytes,
+    }
+}
+
+/// The `--vram-experts-gb` bytes for a Strata estimate: the experts it placed on the GPU, or
+/// every expert rounded up when all of them fit. `None` for other engines or without a GPU.
+pub fn strata_experts_arg(model: &ResolvedModel, est: &MemoryEstimate) -> Option<u64> {
+    if model.engine != EngineId::Strata || est.vram_bytes == 0 {
+        return None;
+    }
+    let profile = model.profile.as_ref()?;
+    let expert_bytes = profile
+        .block_expert_bytes
+        .iter()
+        .fold(0u64, |a, &b| a.saturating_add(b));
+    Some(crate::strata::experts_arg_bytes(
+        est.moe_cache_bytes,
+        expert_bytes,
+    ))
+}
+
+/// Strata's `--vram-reserve-mib`: the VRAM free now minus what the estimate charges, so the
+/// engine's K/V cache, which grows into free VRAM, stays inside the charge. `None` without a
+/// GPU placement.
+pub fn strata_reserve_mib(free_vram: u64, est: &MemoryEstimate) -> Option<u64> {
+    (est.vram_bytes > 0).then(|| free_vram.saturating_sub(est.vram_bytes) / (1 << 20))
+}
+
 /// Memory `ptts-openai-server` uses besides the weights.
 const PTTS_OVERHEAD_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -278,9 +347,13 @@ fn ggml_workload(model: &ResolvedModel) -> Option<GgmlWorkload> {
 }
 
 /// Whether llama.cpp's `--fit` places the model: an automatic offload of a GGUF model on a
-/// GPU (ALK-US-0156).
+/// GPU, served by the llama.cpp family (ALK-US-0156). Strata places itself from the expert cap
+/// admission gives it, and whisper.cpp and stable-diffusion.cpp have no `--fit`, so they keep
+/// the configured fraction.
 fn fitted(model: &ResolvedModel) -> bool {
-    gpu_policy(model) == GpuLayers::Auto && model.profile.is_some()
+    matches!(model.engine, EngineId::LlamaCpp | EngineId::PrismLlamaCpp)
+        && gpu_policy(model) == GpuLayers::Auto
+        && model.profile.is_some()
 }
 
 /// VRAM always kept back from a fitted model: llama.cpp's own `--fit` margin.

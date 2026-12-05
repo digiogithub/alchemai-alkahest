@@ -389,3 +389,79 @@ fn fitted_models_keep_back_one_gib_or_five_percent() {
     assert_eq!(fit_vram_fraction(GIB / 2), 0.0);
     assert_eq!(fit_vram_fraction(0), 0.0);
 }
+
+/// Strata (ALK-US-0154): the expert cap fits the budget (usable VRAM * fraction), the charge
+/// is trunk + experts + overhead in VRAM and host experts + host K/V in RAM, and the reserve
+/// keeps the engine inside the charge. Inkling UD-Q4_K_XL-like: 3.29 GB trunk, 14.34 GB experts.
+#[test]
+fn strata_places_experts_within_the_budget() {
+    use alkahest_engine::{ApiDialect, Capabilities, EngineId, LaunchRequest};
+    use alkahest_gguf::{ModelFormat, ModelKind};
+    use alkahest_sched::ResolvedModel;
+    use alkahest_sched::admission::{placement, strata_experts_arg, strata_reserve_mib};
+    use alkahest_sched::strata::{HOST_KV_BYTES_PER_TOKEN, HOST_OVERHEAD_BYTES};
+    const GB: u64 = 1_000_000_000;
+    let experts = 14_340_000_000u64 / 24;
+    let mut p = profile(24, 0);
+    p.block_weight_bytes = vec![experts + 125_000_000; 24];
+    p.block_expert_bytes = vec![experts; 24];
+    p.input_weight_bytes = 200_000_000;
+    p.output_weight_bytes = 90_000_000;
+    p.context_train = Some(1 << 20);
+    let mut req = LaunchRequest::new("m", "/models/m.gguf", ModelFormat::Gguf, ModelKind::Chat);
+    req.accelerator = alkahest_sysinfo::Accelerator::Cuda {
+        major: 13,
+        minor: 0,
+    };
+    let mut model = ResolvedModel {
+        key: "alkahest:m".into(),
+        name: "m".into(),
+        digest: "sha256:0".into(),
+        request: req,
+        engine: EngineId::Strata,
+        dialect: ApiDialect::LlamaServer,
+        capabilities: Capabilities::default(),
+        profile: Some(p),
+        weights_bytes: 17_630_000_000,
+        projector_bytes: None,
+        plan: None,
+    };
+    let opts = SchedulerOptions::default();
+    // Strata's default context (131072, under the 1M trained context) when none is set.
+    assert_eq!(alkahest_sched::context_length(&model, &opts), 131_072);
+    model.request.settings.context_length = Some(8192);
+    // 80% of 12.625 GB usable = 10.1 GB: the measured `--vram-experts-gb 4` point.
+    let est = placement(&model, &opts, 12_625_000_000);
+    assert_eq!(est.moe_cache_bytes, 4 * GB);
+    assert_eq!(est.vram_bytes, 10_100_000_000);
+    assert_eq!(
+        est.ram_bytes,
+        14_340_000_000 - 4 * GB + HOST_OVERHEAD_BYTES + 8192 * HOST_KV_BYTES_PER_TOKEN
+    );
+    assert!(est.fits(64 * GB, 12_625_000_000, 0.8));
+    // Strata places itself: no `--fit` reserve and no fit target, the configured fraction holds.
+    assert_eq!(
+        alkahest_sched::admission::vram_fraction(&model, &opts, 12_625_000_000),
+        opts.memory_fraction
+    );
+    assert_eq!(
+        alkahest_sched::admission::fit_target_mib(&model, 16 * GB, 12_625_000_000, 0.8),
+        None
+    );
+    assert_eq!(strata_experts_arg(&model, &est), Some(4 * GB));
+    // 16 GB free on the card: keep 5.9 GB free so the K/V cache stops at the charge.
+    assert_eq!(
+        strata_reserve_mib(16 * GB, &est),
+        Some((16 * GB - 10_100_000_000) >> 20)
+    );
+    // 17.75 GB usable -> 14.2 GB budget: the `--vram-experts-gb 8` point.
+    let est = placement(&model, &opts, 17_750_000_000);
+    assert_eq!(est.moe_cache_bytes, 8 * GB);
+    // `moe_cache` (MiB) is an explicit cap.
+    model.request.settings.moe_cache = Some("2048".into());
+    let est = placement(&model, &opts, 17_750_000_000);
+    assert_eq!(est.moe_cache_bytes, 2048 << 20);
+    // Not for other engines.
+    model.engine = EngineId::LlamaCpp;
+    assert_eq!(strata_experts_arg(&model, &est), None);
+}

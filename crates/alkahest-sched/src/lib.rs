@@ -18,6 +18,7 @@ pub mod memory;
 pub mod metrics;
 pub mod safetensors;
 pub mod scheduler;
+pub mod strata;
 
 pub use admission::{Accounted, MemoryProbe, MemorySnapshot, StaticMemoryProbe, SystemMemoryProbe};
 pub use backend::{CatalogBackend, EngineInstance, ModelBackend, ResolvedModel};
