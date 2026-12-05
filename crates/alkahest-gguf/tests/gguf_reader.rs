@@ -345,3 +345,45 @@ fn unknown_tensor_types_are_sized_by_their_offsets() {
     assert_eq!(g.tensor_sizes(), vec![10_000 - 4096, 512, 0]);
     assert_eq!(g.tensor_bytes(), 10_000 - 4096 + 512);
 }
+
+/// A model split with `llama-gguf-split` (Unsloth's Qwen4 GGUFs: weights, then the engram
+/// table) reads as one tensor table from its first shard.
+#[test]
+fn split_models_read_every_shard_from_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = build(
+        3,
+        &[
+            ("general.architecture", V::S("llama")),
+            ("split.no", V::U32(0)),
+            ("split.count", V::U32(2)),
+        ],
+        &[
+            ("token_embd.weight", &[4, 8], 0),
+            ("blk.0.attn_q.weight", &[4, 4], 0),
+        ],
+    );
+    let second = build(
+        3,
+        &[("split.no", V::U32(1)), ("split.count", V::U32(2))],
+        &[("per_layer_token_embd.weight", &[4, 16], 0)],
+    );
+    let p1 = dir.path().join("m-UD-Q4_K_XL-00001-of-00002.gguf");
+    std::fs::write(&p1, first).unwrap();
+    std::fs::write(dir.path().join("m-UD-Q4_K_XL-00002-of-00002.gguf"), second).unwrap();
+    let g = Gguf::read_split_file(&p1).unwrap();
+    assert_eq!(g.architecture(), Some("llama"));
+    let names: Vec<_> = g.tensors.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "token_embd.weight",
+            "blk.0.attn_q.weight",
+            "per_layer_token_embd.weight"
+        ]
+    );
+    // A single file, or a missing later shard, behaves like read_file / fails loudly.
+    assert_eq!(Gguf::read_file(&p1).unwrap().tensors.len(), 2);
+    std::fs::remove_file(dir.path().join("m-UD-Q4_K_XL-00002-of-00002.gguf")).unwrap();
+    assert!(Gguf::read_split_file(&p1).is_err());
+}

@@ -409,6 +409,7 @@ dependencies = [
 name = "alkahest-gguf"
 version = "1.6.0"
 dependencies = [
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

@@ -43,6 +43,11 @@ pub const MAX_CONTEXT: u64 = 1_048_576;
 /// (The three types the server can estimate; llama.cpp accepts more, settable as extra args.)
 pub const KV_TYPES: [&str; 3] = ["f16", "q8_0", "q4_0"];
 
+/// `reasoning_effort` values, as the server's model settings accept them
+/// (`alkahest_store::REASONING_EFFORTS`).
+pub const REASONING_EFFORTS: [&str; 7] =
+    ["minimal", "low", "medium", "high", "xhigh", "max", "off"];
+
 /// Built-in engines a model may be pinned to (empty = automatic). Installed builds are offered
 /// on top of these as `<id>@<version>` (see [`engine_choices`]).
 pub const ENGINES: [&str; 3] = ["llama-cpp", "prism-llama-cpp", "vllm"];
@@ -170,7 +175,7 @@ pub struct FieldSpec {
 }
 
 /// Every overlay field the editor shows, in form order.
-pub const FIELDS: [FieldSpec; 24] = [
+pub const FIELDS: [FieldSpec; 25] = [
     FieldSpec {
         key: "engine",
         label: "Engine",
@@ -302,6 +307,11 @@ pub const FIELDS: [FieldSpec; 24] = [
         key: "moe_cache_cpu_share",
         label: "CPU share of cache misses",
         kind: FieldKind::Float { min: 0.0, max: 1.0 },
+    },
+    FieldSpec {
+        key: "reasoning_effort",
+        label: "Reasoning effort",
+        kind: FieldKind::Choice(&REASONING_EFFORTS),
     },
 ];
 

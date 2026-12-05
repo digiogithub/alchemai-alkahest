@@ -22,6 +22,7 @@ Hugging Face models are stored under the same name Ollama would give them
 alkahest pull llama3.2:3b
 alkahest pull hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M
 alkahest pull hf.co/Qwen/Qwen3-8B-GGUF             # no quantisation: Q4_K_M if present, else the smallest
+alkahest pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL   # Unsloth Dynamic quant, every shard
 alkahest pull hf.co/org/repo --safetensors         # a safetensors snapshot, for vLLM
 alkahest search qwen3 coder                        # Ollama library and Hugging Face
 alkahest search --source hf --gguf "tiny llama"
@@ -202,20 +203,25 @@ needs configuring.
   An `ADAPTER` that is not a GGUF LoRA is refused.
 - `pull hf.co/...` picks up a drafter published next to the model (`dspark-*.gguf`) and never
   mistakes it or a `*-lora-*.gguf` file for a model variant. A repository that only holds
-  adapters is refused with the Modelfile recipe above.
+  adapters is refused with the Modelfile recipe above. An `mtp-*.gguf` sidecar is not
+  downloaded: the models that publish one (Qwen4) embed the same head in their weights.
+- Models with built-in multi-token-prediction heads (Qwen4: `nextn_predict_layers` in the
+  GGUF) need no drafter file: `draft=on` drafts with those heads (`--spec-type draft-mtp`).
+  It stays off unless asked for, because its context takes VRAM from the layers.
 
 Per-model settings switch them:
 
 | Setting | Values | Effect |
 |---|---|---|
 | `lora_scale` (alias `adapter_scale`) | `0` to `4`, default `1` | strength of every adapter; `0` loads the model without them |
-| `draft` (alias `speculative`) | `on`/`off`, default on when the model has a drafter | use the drafter |
+| `draft` (alias `speculative`) | `on`/`off`, default on when the model has a drafter file | use the drafter, or the model's built-in MTP heads (`on` only) |
 | `draft_max` (alias `draft_num_predict`) | `1` to `16` | most tokens the drafter proposes per step |
 | `moe_cache` (alias `moe_cache_mib`) | MiB, or `auto` with the `llama-cpp-unsloth` engine | MoE models on a GPU: every expert stays in RAM (`--cpu-moe`) and a VRAM cache of this size holds the hot ones, Strata-style. With the [Strata engine](engines.md#strata-moe-models-that-do-not-fit-in-vram), the expert bytes kept on the GPU (`--vram-experts-gb`) instead of the automatic cap |
 | `moe_cache_cpu_share` | `0` to `1` | share of cache misses the CPU computes instead of copying the expert to the GPU |
+| `reasoning_effort` (alias `effort`) | `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `off` | default reasoning effort given to the chat template (`--reasoning-effort`); `off` turns reasoning off. Qwen4 knows `xhigh`, `high` (its default), `low` and `off`. A request's own effort wins |
 
-The drafter type is read from its GGUF header (DSpark, DFlash, DFlash 2, EAGLE-3, or a plain
-small model). Adapters and the drafter count towards the memory a model needs before loading.
+The drafter type is read from its GGUF header (DSpark, DFlash, DFlash 2, EAGLE-3, an MTP
+sidecar, or a plain small model). Adapters and the drafter count towards the memory a model needs before loading.
 
 ### Automatic GPU placement
 

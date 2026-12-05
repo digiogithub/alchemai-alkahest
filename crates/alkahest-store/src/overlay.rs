@@ -134,6 +134,12 @@ pub struct ModelSettings {
     /// GPU (`--moe-cache-cpu-share`), 0 to 1. Only with `moe_cache`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moe_cache_cpu_share: Option<f64>,
+    /// Default reasoning effort given to the chat template (`--reasoning-effort`), one of
+    /// [`REASONING_EFFORTS`]; `off` turns reasoning off (`--reasoning off`). Qwen4 knows
+    /// `xhigh`, `high` (its default), `low` and `off`. A request's own effort (OpenAI
+    /// `reasoning_effort`, Ollama `think: "low"`) still wins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
     /// Chat template keyword arguments (`enable_thinking`...). Merged per key across layers.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub chat_template_kwargs: BTreeMap<String, Value>,
@@ -142,6 +148,11 @@ pub struct ModelSettings {
 /// Largest `draft_max`: llama.cpp clamps block drafters (DSpark) to 7 and gains nothing from
 /// long drafts of small draft models, so larger values are almost always a typo.
 pub const MAX_DRAFT: u32 = 16;
+
+/// Values of `reasoning_effort`: the levels llama.cpp hands to chat templates
+/// (`--reasoning-effort`, b12995), plus `off`.
+pub const REASONING_EFFORTS: [&str; 7] =
+    ["minimal", "low", "medium", "high", "xhigh", "max", "off"];
 
 /// Largest `lora_scale`: adapters scaled further than this produce noise.
 pub const MAX_LORA_SCALE: f64 = 4.0;
@@ -199,6 +210,7 @@ settings_fields!(
     lora_scale,
     moe_cache,
     moe_cache_cpu_share,
+    reasoning_effort,
 );
 
 impl ModelSettings {
@@ -307,6 +319,14 @@ impl ModelSettings {
                 }
                 self.moe_cache_cpu_share = Some(v);
             }
+            "reasoning_effort" | "effort" => {
+                let v = value.trim().to_ascii_lowercase();
+                let v = if v == "none" { "off".to_owned() } else { v };
+                if !REASONING_EFFORTS.contains(&v.as_str()) {
+                    return Err(format!("{key}: one of {}", REASONING_EFFORTS.join(", ")));
+                }
+                self.reasoning_effort = Some(v);
+            }
             _ => {
                 return Err(format!(
                     "unknown setting {key:?}; known: {}, chat_template_kwargs.<name>",
@@ -351,6 +371,7 @@ impl ModelSettings {
             "lora_scale" | "adapter_scale" => self.lora_scale = None,
             "moe_cache" | "moe_cache_mib" => self.moe_cache = None,
             "moe_cache_cpu_share" => self.moe_cache_cpu_share = None,
+            "reasoning_effort" | "effort" => self.reasoning_effort = None,
             "chat_template_kwargs" => self.chat_template_kwargs.clear(),
             _ => return Err(format!("unknown setting {key:?}")),
         }
@@ -989,6 +1010,13 @@ mod tests {
         assert!(m.set_key("moe_cache_cpu_share", "2").is_err());
         m.unset_key("moe_cache").unwrap();
         m.unset_key("moe_cache_cpu_share").unwrap();
+        m.set_key("reasoning_effort", "XHigh").unwrap();
+        assert_eq!(m.reasoning_effort.as_deref(), Some("xhigh"));
+        m.set_key("effort", "none").unwrap();
+        assert_eq!(m.reasoning_effort.as_deref(), Some("off"));
+        assert!(m.set_key("reasoning_effort", "extreme").is_err());
+        m.unset_key("reasoning_effort").unwrap();
+        assert_eq!(m.reasoning_effort, None);
         assert_eq!(
             (m.moe_cache.as_deref(), m.moe_cache_cpu_share),
             (None, None)

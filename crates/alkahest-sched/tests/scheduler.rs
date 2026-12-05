@@ -202,6 +202,42 @@ async fn load_settings_change_reloads_when_idle() {
     assert_eq!(b.last_request().settings.context_length, Some(8192));
 }
 
+/// Settings that become llama-server flags (drafter, adapters, MoE cache, reasoning default)
+/// reload an idle model like the context length does.
+#[tokio::test(start_paused = true)]
+async fn launch_flag_settings_reload() {
+    let b = FakeBackend::with_models(&["m"]);
+    let s = sched(&b);
+    drop(s.acquire("m", &none(), None).await.unwrap());
+    let changes = [
+        ModelSettings {
+            draft: Some(true),
+            ..ModelSettings::default()
+        },
+        ModelSettings {
+            draft: Some(true),
+            draft_max: Some(2),
+            ..ModelSettings::default()
+        },
+        ModelSettings {
+            reasoning_effort: Some("low".into()),
+            ..ModelSettings::default()
+        },
+        ModelSettings {
+            lora_scale: Some(0.5),
+            ..ModelSettings::default()
+        },
+        ModelSettings {
+            moe_cache: Some("auto".into()),
+            ..ModelSettings::default()
+        },
+    ];
+    for (i, c) in changes.iter().enumerate() {
+        drop(s.acquire("m", c, None).await.unwrap());
+        assert_eq!(b.launches(), i + 2, "{c:?}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn sampling_changes_do_not_reload() {
     let b = FakeBackend::with_models(&["m"]);

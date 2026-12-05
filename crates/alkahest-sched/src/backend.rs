@@ -222,7 +222,7 @@ impl CatalogBackend {
         req.accelerator = plan.install.runs_on(req.accelerator);
         let capabilities = plan.engine.model_capabilities(&req);
         let profile = match req.format {
-            ModelFormat::Gguf => match Gguf::read_file(&req.model_path) {
+            ModelFormat::Gguf => match Gguf::read_split_file(&req.model_path) {
                 Ok(g) => ModelProfile::from_gguf(&g).ok(),
                 Err(e) => {
                     return Err(SchedError::ModelHeader {

@@ -409,9 +409,13 @@ pub fn fit_vram_fraction(usable_vram: u64) -> f64 {
     (usable_vram.saturating_sub(reserve) as f64 / usable_vram as f64).clamp(0.0, 1.0)
 }
 
-/// Whether a speculative drafter is loaded next to the model.
+/// Whether a speculative drafter runs next to the model: a drafter file unless `draft` is
+/// `false`, or the model's embedded MTP heads when `draft` is `true` (the llama.cpp adapter
+/// then passes `--spec-type draft-mtp`, whose draft context runs on the target's weights).
 fn has_drafter(model: &ResolvedModel) -> bool {
-    model.request.draft_path.is_some() && model.request.settings.draft != Some(false)
+    let s = &model.request.settings;
+    (model.request.draft_path.is_some() && s.draft != Some(false))
+        || (s.draft == Some(true) && model.profile.as_ref().is_some_and(|p| p.mtp_layers > 0))
 }
 
 /// The `gpu_layers` value to launch with: the configured value. An automatic policy stays

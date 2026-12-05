@@ -37,6 +37,8 @@ fn profile() -> ModelProfile {
         block_expert_bytes: Vec::new(),
         swa_window: 0,
         swa_blocks: Vec::new(),
+        lazy_weight_bytes: 0,
+        mtp_layers: 0,
     }
 }
 

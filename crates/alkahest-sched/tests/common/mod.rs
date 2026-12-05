@@ -96,7 +96,13 @@ fn overlay(base: &ModelSettings, req: &ModelSettings) -> ModelSettings {
         temperature,
         top_p,
         keep_alive,
-        extra_args
+        extra_args,
+        draft,
+        draft_max,
+        lora_scale,
+        moe_cache,
+        moe_cache_cpu_share,
+        reasoning_effort
     );
     s
 }

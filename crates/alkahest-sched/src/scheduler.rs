@@ -176,6 +176,13 @@ impl LoadFingerprint {
                 engine: s.engine.clone(),
                 extra_args: s.extra_args.clone(),
                 chat_template_kwargs: s.chat_template_kwargs.clone(),
+                // Command-line flags too: drafter, adapters, MoE cache, reasoning default.
+                draft: s.draft,
+                draft_max: s.draft_max,
+                lora_scale: s.lora_scale,
+                moe_cache: s.moe_cache.clone(),
+                moe_cache_cpu_share: s.moe_cache_cpu_share,
+                reasoning_effort: s.reasoning_effort.clone(),
                 ..ModelSettings::default()
             },
         }

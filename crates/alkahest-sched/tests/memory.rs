@@ -441,6 +441,8 @@ fn hybrid_model_keeps_kv_only_in_attention_blocks_and_counts_recurrent_state() {
         block_expert_bytes: Vec::new(),
         swa_window: 0,
         swa_blocks: Vec::new(),
+        lazy_weight_bytes: 0,
+        mtp_layers: 0,
         ..p.clone()
     };
     assert_eq!(estimate(&dense, &cfg).kv_bytes, 4 * kv);
@@ -860,4 +862,38 @@ fn drafter_context_is_charged_on_the_gpu() {
         DRAFT_CONTEXT_BYTES + without.compute_bytes
     );
     assert_eq!(with.ram_bytes, without.ram_bytes);
+}
+
+/// Qwen4's engram (`per_layer_token_embd`, 11.5 GB in the second shard) is read lazily from
+/// disk by llama.cpp's default `--lazy-mode auto`, so it is not charged; a small per-layer
+/// embedding (Gemma 3n) stays resident with the input embedding. The embedded MTP head count
+/// comes from `<arch>.nextn_predict_layers`.
+#[test]
+fn large_per_layer_embeddings_are_lazy_and_mtp_heads_are_counted() {
+    let mut g = gguf(&sized(llama31_8b(), 130, 300, 410));
+    let base = ModelProfile::from_gguf(&g).unwrap();
+    assert_eq!((base.lazy_weight_bytes, base.mtp_layers), (0, 0));
+
+    g.tensors.push(tensor(
+        "per_layer_token_embd.weight".into(),
+        5 * GIB / 144 * 144,
+    ));
+    g.metadata
+        .insert("llama.nextn_predict_layers".into(), Value::U32(1));
+    let p = ModelProfile::from_gguf(&g).unwrap();
+    assert_eq!(p.lazy_weight_bytes, 5 * GIB / 144 * 144);
+    assert_eq!(p.weights_bytes(), base.weights_bytes());
+    assert_eq!(p.mtp_layers, 1);
+
+    let mut small = gguf(&sized(llama31_8b(), 130, 300, 410));
+    small.tensors.push(tensor(
+        "per_layer_token_embd.weight".into(),
+        64 * MIB / 144 * 144,
+    ));
+    let s = ModelProfile::from_gguf(&small).unwrap();
+    assert_eq!(s.lazy_weight_bytes, 0);
+    assert_eq!(
+        s.input_weight_bytes,
+        base.input_weight_bytes + 64 * MIB / 144 * 144
+    );
 }

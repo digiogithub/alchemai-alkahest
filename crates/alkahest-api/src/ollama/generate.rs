@@ -598,19 +598,21 @@ fn json_schema(format: Option<&Value>) -> Result<Option<Value>, HttpError> {
     }))
 }
 
-/// Ollama `think` (bool or `"high"`/`"medium"`/`"low"`) -> `chat_template_kwargs`.
+/// Ollama `think` (bool or an effort level) -> `chat_template_kwargs`. Ollama itself knows
+/// `"high"`/`"medium"`/`"low"`; `"minimal"`, `"xhigh"` and `"max"` are the other levels
+/// llama.cpp hands to chat templates (Qwen4 has `xhigh`).
 pub(crate) fn think_kwargs(think: Option<&Value>) -> Result<Option<Value>, HttpError> {
     match think {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(json!({"enable_thinking": b}))),
         Some(Value::String(s)) => match s.as_str() {
-            "high" | "medium" | "low" => Ok(Some(
+            "high" | "medium" | "low" | "minimal" | "xhigh" | "max" => Ok(Some(
                 json!({"enable_thinking": true, "reasoning_effort": s}),
             )),
             "true" => Ok(Some(json!({"enable_thinking": true}))),
             "false" => Ok(Some(json!({"enable_thinking": false}))),
             _ => Err(HttpError::bad_request(format!(
-                "invalid think value: {s:?} (expected true, false, \"high\", \"medium\" or \"low\")"
+                "invalid think value: {s:?} (expected true, false or an effort: \"minimal\", \"low\", \"medium\", \"high\", \"xhigh\", \"max\")"
             ))),
         },
         Some(other) => Err(HttpError::bad_request(format!(
@@ -737,7 +739,11 @@ mod tests {
             think_kwargs(Some(&json!("high"))).unwrap().unwrap()["reasoning_effort"],
             "high"
         );
-        assert!(think_kwargs(Some(&json!("max"))).is_err());
+        assert_eq!(
+            think_kwargs(Some(&json!("xhigh"))).unwrap().unwrap()["reasoning_effort"],
+            "xhigh"
+        );
+        assert!(think_kwargs(Some(&json!("extreme"))).is_err());
     }
 
     #[test]

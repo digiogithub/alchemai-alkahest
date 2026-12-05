@@ -8,7 +8,9 @@
 //! # Model
 //!
 //! * weights: sum of tensor bytes, split into per-block bytes (`blk.N.*`), the input embedding
-//!   (`token_embd*`, a lookup that stays in RAM) and the output head (everything else);
+//!   (`token_embd*`, a lookup that stays in RAM) and the output head (everything else); a
+//!   per-layer embedding table above 4 GiB is read lazily from disk and not charged
+//!   ([`ModelProfile::lazy_weight_bytes`]);
 //! * KV cache: `cells * n_head_kv * (key_len * bits_k + value_len * bits_v) / 8` per block,
 //!   where `cells = ctx * num_parallel` and block `i` of the cache lives where block `i` runs;
 //! * hybrid and recurrent architectures (`qwen35`, Mamba): only the blocks with full attention
@@ -48,6 +50,9 @@ pub const MMPROJ_GRAPH_BYTES: u64 = 128 << 20;
 pub const DRAFT_CONTEXT_BYTES: u64 = 1024 << 20;
 /// KV cache cells are allocated in multiples of this many per sequence (llama.cpp b11669).
 const KV_CELL_PAD: u64 = 256;
+/// Smallest tensor llama.cpp's `--lazy-mode auto` reads on demand (b12995: "on, but only for
+/// tensors larger than 4 GiB").
+pub const LAZY_TENSOR_MIN_BYTES: u64 = 4 << 30;
 const MIB: u64 = 1 << 20;
 
 /// Errors building a [`ModelProfile`].
@@ -198,6 +203,16 @@ pub struct ModelProfile {
     /// Which blocks attend through the sliding window (one entry per block); empty when none
     /// does.
     pub swa_blocks: Vec<bool>,
+    /// Bytes llama.cpp reads from disk on demand instead of keeping resident: per-layer
+    /// token embedding tables larger than [`LAZY_TENSOR_MIN_BYTES`] (`per_layer_token_embd`,
+    /// the engram table of Qwen4, 11.5 GB at IQ4_NL), which `--lazy-mode auto` (the default)
+    /// leaves on the SSD behind mmap. Not part of [`Self::weights_bytes`]: they take page
+    /// cache, never committed RAM or VRAM.
+    pub lazy_weight_bytes: u64,
+    /// Multi-token-prediction heads embedded in the model (`<arch>.nextn_predict_layers`);
+    /// with one or more, `draft = true` drafts with them (`--spec-type draft-mtp`) without a
+    /// drafter file.
+    pub mtp_layers: u32,
 }
 
 impl ModelProfile {
@@ -246,7 +261,7 @@ impl ModelProfile {
 
         let mut blocks = vec![0u64; block_count as usize];
         let mut experts = vec![0u64; block_count as usize];
-        let (mut input, mut output) = (0u64, 0u64);
+        let (mut input, mut output, mut lazy) = (0u64, 0u64, 0u64);
         let has_output_weight = g.tensors.iter().any(|t| t.name == "output.weight");
         for (t, bytes) in g.tensors.iter().zip(g.tensor_sizes()) {
             if let Some(idx) = t
@@ -266,6 +281,13 @@ impl ModelProfile {
                 output = output.saturating_add(bytes);
             } else if t.name.starts_with("token_embd") {
                 input = input.saturating_add(bytes);
+            } else if t.name.starts_with("per_layer_token_embd") {
+                // A lookup like the input embedding; a large one stays on the disk.
+                if bytes > LAZY_TENSOR_MIN_BYTES {
+                    lazy = lazy.saturating_add(bytes);
+                } else {
+                    input = input.saturating_add(bytes);
+                }
             } else {
                 output = output.saturating_add(bytes);
             }
@@ -293,6 +315,10 @@ impl ModelProfile {
             },
             swa_window,
             swa_blocks,
+            lazy_weight_bytes: lazy,
+            mtp_layers: g
+                .arch_u64("nextn_predict_layers")
+                .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
         })
     }
 

@@ -37,6 +37,8 @@ fn profile(blocks: u32, block_mib: u64) -> ModelProfile {
         block_expert_bytes: Vec::new(),
         swa_window: 0,
         swa_blocks: Vec::new(),
+        lazy_weight_bytes: 0,
+        mtp_layers: 0,
     }
 }
 
@@ -369,6 +371,21 @@ fn fit_target_leaves_the_reserve_and_the_drafter_context() {
         fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8),
         Some(margin)
     );
+    // Embedded MTP heads (Qwen4) are a drafter only when asked for with `draft = true`.
+    model.request.draft_path = None;
+    model.request.settings.draft = None;
+    model.profile.as_mut().unwrap().mtp_layers = 1;
+    assert_eq!(
+        fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8),
+        Some(margin)
+    );
+    model.request.settings.draft = Some(true);
+    assert_eq!(
+        fit_target_mib(&model, 20 * GIB, 16 * GIB, 0.8),
+        Some(margin + 1024)
+    );
+    model.profile.as_mut().unwrap().mtp_layers = 0;
+    model.request.settings.draft = Some(false);
     // Never below llama.cpp's own margin.
     assert_eq!(fit_target_mib(&model, GIB, GIB, 1.0), Some(1024));
     // An explicit layer count is not fitted.

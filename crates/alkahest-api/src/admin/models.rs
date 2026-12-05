@@ -153,6 +153,13 @@ pub(super) async fn detail(State(state): State<AppState>, Path(name): Path<Strin
             // Companion layers the desktop offers switches for (ALK-US-0153).
             v["adapters"] = json!(entry.entry.adapter_paths().len());
             v["drafter"] = json!(entry.entry.draft_path().is_some());
+            // MTP heads inside the weights (Qwen4): `draft = true` drafts with them.
+            v["drafter_embedded"] = json!(
+                entry
+                    .entry
+                    .weights_path()
+                    .is_some_and(|p| alkahest_engine::embedded_mtp_layers(&p) > 0)
+            );
             Ok(v)
         })
         .await?;
@@ -569,7 +576,7 @@ pub(super) async fn estimate_memory(
                 .map_or(alkahest_sysinfo::Accelerator::Cpu, |s| s.best_accelerator());
             let req = LaunchRequest::from_catalog(&entry, &eff, accel, 0)
                 .map_err(|e| HttpError::bad_request(e.to_string()))?;
-            let gguf = Gguf::read_file(&req.model_path)
+            let gguf = Gguf::read_split_file(&req.model_path)
                 .map_err(|e| HttpError::internal(format!("reading the GGUF header: {e}")))?;
             // Everything the engine loads next to the weights, as the scheduler counts it.
             let draft = req

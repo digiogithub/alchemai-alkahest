@@ -619,3 +619,110 @@ fn drafter_type_follows_the_gguf_header() {
     let a = args(&r);
     assert!(!a.iter().any(|x| x == "-md" || x == "--spec-type"), "{a:?}");
 }
+
+/// Bytes of a tiny GGUF header of a model with `nextn` embedded multi-token-prediction heads
+/// (`<arch>.nextn_predict_layers`), and the head tensor of the last block when `head_tensor`.
+fn mtp_gguf(arch: &str, nextn: u32, head_tensor: bool) -> Vec<u8> {
+    fn s(out: &mut Vec<u8>, v: &str) {
+        out.extend((v.len() as u64).to_le_bytes());
+        out.extend(v.as_bytes());
+    }
+    let mut o = b"GGUF".to_vec();
+    o.extend(3u32.to_le_bytes());
+    o.extend(u64::from(head_tensor).to_le_bytes());
+    o.extend(3u64.to_le_bytes());
+    s(&mut o, "general.architecture");
+    o.extend(8u32.to_le_bytes());
+    s(&mut o, arch);
+    for (k, v) in [("block_count", 2u32), ("nextn_predict_layers", nextn)] {
+        s(&mut o, &format!("{arch}.{k}"));
+        o.extend(4u32.to_le_bytes());
+        o.extend(v.to_le_bytes());
+    }
+    if head_tensor {
+        s(&mut o, "blk.1.nextn.eh_proj.weight");
+        o.extend(2u32.to_le_bytes());
+        o.extend(4u64.to_le_bytes());
+        o.extend(4u64.to_le_bytes());
+        o.extend(0u32.to_le_bytes());
+        o.extend(0u64.to_le_bytes());
+    }
+    while !o.len().is_multiple_of(32) {
+        o.push(0);
+    }
+    o
+}
+
+/// Qwen4 GGUFs embed their MTP head: `draft = true` drafts with it (`--spec-type draft-mtp`,
+/// no `-md`); unset or `false` leaves speculation off. An `mtp-*.gguf` sidecar given as the
+/// drafter file is typed `draft-mtp` from its head tensor.
+#[test]
+fn embedded_mtp_heads_draft_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir
+        .path()
+        .join("Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf");
+    std::fs::write(&model, mtp_gguf("qwen4exp", 1, true)).unwrap();
+    assert_eq!(alkahest_engine::embedded_mtp_layers(&model), 1);
+
+    let mut r = chat();
+    r.model_path = model.clone();
+    let a = args(&r);
+    assert!(!a.iter().any(|x| x == "--spec-type"), "unset: {a:?}");
+
+    r.settings.draft = Some(true);
+    r.settings.draft_max = Some(2);
+    let a = args(&r);
+    assert_eq!(pair(&a, "--spec-type").as_deref(), Some("draft-mtp"));
+    assert_eq!(pair(&a, "--spec-draft-n-max").as_deref(), Some("2"));
+    assert!(!a.iter().any(|x| x == "-md" || x == "-ngld"), "{a:?}");
+
+    r.settings.draft = Some(false);
+    assert!(!args(&r).iter().any(|x| x == "--spec-type"));
+
+    // A model without MTP heads ignores draft = true when it has no drafter file.
+    let plain = dir.path().join("plain.gguf");
+    std::fs::write(&plain, mtp_gguf("llama", 0, false)).unwrap();
+    r.model_path = plain;
+    r.settings.draft = Some(true);
+    assert!(!args(&r).iter().any(|x| x == "--spec-type"));
+
+    let sidecar = dir.path().join("mtp-Qwen4-35B-A3B-Q8_0.gguf");
+    std::fs::write(&sidecar, mtp_gguf("qwen4exp", 1, true)).unwrap();
+    assert_eq!(
+        alkahest_engine::spec_type_for_drafter(&sidecar),
+        "draft-mtp"
+    );
+    r.draft_path = Some(sidecar.clone());
+    let a = args(&r);
+    assert_eq!(pair(&a, "-md"), Some(sidecar.display().to_string()));
+    assert_eq!(pair(&a, "--spec-type").as_deref(), Some("draft-mtp"));
+}
+
+/// `reasoning_effort` becomes `--reasoning-effort <level>` after the template kwargs, and
+/// `off` becomes `--reasoning off`; unset passes neither.
+#[test]
+fn reasoning_effort_sets_the_template_default() {
+    let mut r = chat();
+    let a = args(&r);
+    assert!(
+        !a.iter()
+            .any(|x| x == "--reasoning-effort" || x == "--reasoning")
+    );
+    r.settings
+        .chat_template_kwargs
+        .insert("reasoning_effort".into(), serde_json::json!("low"));
+    r.settings.reasoning_effort = Some("xhigh".into());
+    let a = args(&r);
+    assert_eq!(pair(&a, "--reasoning-effort").as_deref(), Some("xhigh"));
+    let kw = a
+        .iter()
+        .position(|x| x == "--chat-template-kwargs")
+        .unwrap();
+    let eff = a.iter().position(|x| x == "--reasoning-effort").unwrap();
+    assert!(kw < eff, "{a:?}");
+    r.settings.reasoning_effort = Some("off".into());
+    let a = args(&r);
+    assert_eq!(pair(&a, "--reasoning").as_deref(), Some("off"));
+    assert!(!a.iter().any(|x| x == "--reasoning-effort"));
+}

@@ -15,8 +15,8 @@ use serde_json::{Map, Value};
 
 use crate::model_settings::{
     CONTEXT_STOPS, Debounce, ESTIMATE_DEBOUNCE, EstimateTone, EstimateView, FieldDisplay,
-    KEEP_ALIVE_PRESETS, KV_TYPES, Origin, SettingsForm, context_position, context_stop_label,
-    default_parameters_line, engine_choices,
+    KEEP_ALIVE_PRESETS, KV_TYPES, Origin, REASONING_EFFORTS, SettingsForm, context_position,
+    context_stop_label, default_parameters_line, engine_choices,
 };
 use crate::ops::{self, ModelOp};
 use crate::present::{format_tag, group_digits, is_read_only, kind_of};
@@ -87,6 +87,9 @@ struct ModelTemplate {
     adapters: usize,
     /// Whether the model carries a speculative drafter layer.
     drafter: bool,
+    /// Whether the weights embed multi-token-prediction heads (Qwen4) that `draft = on`
+    /// drafts with.
+    drafter_embedded: bool,
 }
 
 /// The estimate panel state.
@@ -249,6 +252,11 @@ impl ModelSettingsView {
                         drafter: d
                             .extra
                             .get("drafter")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                        drafter_embedded: d
+                            .extra
+                            .get("drafter_embedded")
                             .and_then(Value::as_bool)
                             .unwrap_or(false),
                     };
@@ -1000,6 +1008,10 @@ impl ModelSettingsView {
             .iter()
             .map(|t| ((*t).to_string(), Value::String((*t).to_string())))
             .collect();
+        let effort: Vec<(String, Value)> = REASONING_EFFORTS
+            .iter()
+            .map(|t| ((*t).to_string(), Value::String((*t).to_string())))
+            .collect();
         card(p)
             .gap(px(space::S4))
             .child(div().type_style(text::TITLE).child("Runtime"))
@@ -1086,6 +1098,12 @@ impl ModelSettingsView {
                 cx,
             ))
             .child(self.thinking_row(p, cx))
+            .child(
+                v_flex()
+                    .gap(px(6.0))
+                    .child(self.label_row("reasoning_effort", "Reasoning effort", p, cx))
+                    .child(self.chips("reasoning_effort", &effort, "default", p, cx)),
+            )
     }
 
     /// Adapters, drafter and MoE expert cache (ALK-US-0153, ADR 0009). The adapter and drafter
@@ -1105,15 +1123,14 @@ impl ModelSettingsView {
                 )),
             );
         }
-        if self.template.drafter {
+        if self.template.drafter || self.template.drafter_embedded {
+            let hint = if self.template.drafter {
+                "auto uses the drafter that came with the model: same output, faster"
+            } else {
+                "on drafts with the model's built-in MTP heads: same output, faster; auto is off"
+            };
             el = el
-                .child(self.tri_state(
-                    "draft",
-                    "Speculative drafter",
-                    "auto uses the drafter that came with the model: same output, faster",
-                    p,
-                    cx,
-                ))
+                .child(self.tri_state("draft", "Speculative drafter", hint, p, cx))
                 .child(div().w(relative(0.5)).child(self.text_field(
                     "draft_max",
                     "Draft tokens per step",

@@ -246,6 +246,38 @@ impl Gguf {
         Self::read(BufReader::with_capacity(256 * 1024, file))
     }
 
+    /// Reads a model that may be split with `llama-gguf-split`: given the first shard
+    /// (`<name>-00001-of-0000N.gguf`) whose `split.count` is above 1, returns its metadata
+    /// with the tensor tables of every shard appended in order, read from the same directory.
+    /// Any other file is read as [`Gguf::read_file`] does.
+    ///
+    /// Tensor offsets stay relative to their own shard, so [`Gguf::tensor_sizes`] is exact
+    /// for known types only; data offsets of later shards are not tracked.
+    pub fn read_split_file(path: impl AsRef<Path>) -> Result<Self, GgufError> {
+        let path = path.as_ref();
+        let mut g = Self::read_file(path)?;
+        let count = g.get_u64("split.count").unwrap_or(1);
+        if count <= 1 {
+            return Ok(g);
+        }
+        let Some((prefix, total)) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(split_name_parts)
+        else {
+            return Ok(g);
+        };
+        if total != count {
+            return Ok(g);
+        }
+        for i in 2..=count {
+            let shard = path.with_file_name(format!("{prefix}-{i:05}-of-{count:05}.gguf"));
+            let s = Self::read_file(&shard)?;
+            g.tensors.extend(s.tensors);
+        }
+        Ok(g)
+    }
+
     /// Data bytes of every tensor, in table order.
     ///
     /// A tensor of a type this crate knows gets its exact size. One of a type it does not know
@@ -269,5 +301,33 @@ impl Gguf {
                     .unwrap_or(0)
             })
             .collect()
+    }
+}
+
+/// `Model-Q4_K_M-00001-of-00003.gguf` -> (`Model-Q4_K_M`, 3): the shard-name prefix and shard
+/// count of a first shard as `llama-gguf-split` names them; `None` for any other name.
+fn split_name_parts(name: &str) -> Option<(&str, u64)> {
+    let stem = name.strip_suffix(".gguf")?;
+    let (head, total) = stem.rsplit_once("-of-")?;
+    let (prefix, index) = head.rsplit_once('-')?;
+    let ok = |s: &str| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit());
+    if !ok(index) || !ok(total) || index != "00001" {
+        return None;
+    }
+    Some((prefix, total.parse().ok()?))
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::split_name_parts;
+
+    #[test]
+    fn first_shard_names_parse() {
+        assert_eq!(
+            split_name_parts("Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"),
+            Some(("Qwen4-35B-A3B-UD-Q4_K_XL", 2))
+        );
+        assert_eq!(split_name_parts("m-00002-of-00002.gguf"), None);
+        assert_eq!(split_name_parts("m-Q4_K_M.gguf"), None);
     }
 }

@@ -345,8 +345,19 @@ fn adapter_args(req: &LaunchRequest, a: &mut Vec<String>) {
 /// ([`spec_type_for_drafter`]), the draft length when `draft_max` sets one, and the drafter's
 /// layers on the GPU when the model runs there (a block drafter borrows the target's
 /// embeddings and output head, so it must span the same devices).
+///
+/// A model without a drafter file whose GGUF embeds multi-token-prediction heads (Qwen4,
+/// [`embedded_mtp_layers`]) drafts with them when `draft` is `true`: `--spec-type draft-mtp`
+/// and no `-md`, so llama.cpp builds the draft context on the target's own weights. Opt-in,
+/// because the MTP context costs VRAM the automatic placement would otherwise give to layers.
 fn draft_args(req: &LaunchRequest, a: &mut Vec<String>) {
     let Some(p) = &req.draft_path else {
+        if req.settings.draft == Some(true) && embedded_mtp_layers(&req.model_path) > 0 {
+            a.extend(["--spec-type".into(), "draft-mtp".into()]);
+            if let Some(n) = req.settings.draft_max {
+                a.extend(["--spec-draft-n-max".into(), n.to_string()]);
+            }
+        }
         return;
     };
     if req.settings.draft == Some(false) {
@@ -386,14 +397,25 @@ fn moe_cache_args(req: &LaunchRequest, a: &mut Vec<String>) {
 /// | `dflash` | none | `draft-dflash` |
 /// | `dflash2` | | `draft-dflash2` |
 /// | `eagle3` | | `draft-eagle3` |
+/// | any other | `blk.<last>.nextn.eh_proj.weight` tensor | `draft-mtp` (an MTP sidecar, `mtp-*.gguf`) |
 /// | anything else | | `draft-simple` (a small model of the same family) |
 ///
 /// An unreadable header is treated as a plain draft model; llama-server then reports what it
-/// cannot load.
+/// cannot load. The MTP rule is the one llama.cpp applies itself
+/// (`common_speculative_types_from_gguf`).
 pub fn spec_type_for_drafter(path: &Path) -> &'static str {
     let Ok(g) = alkahest_gguf::Gguf::read_file(path) else {
         return "draft-simple";
     };
+    if !matches!(g.architecture(), Some("dflash" | "dflash2" | "eagle3"))
+        && let Some(n) = g.block_count()
+        && n > 0
+        && g.tensors
+            .iter()
+            .any(|t| t.name == format!("blk.{}.nextn.eh_proj.weight", n - 1))
+    {
+        return "draft-mtp";
+    }
     let markov = matches!(
         g.get("dflash.has_markov_context"),
         Some(alkahest_gguf::Value::Bool(true))
@@ -405,6 +427,15 @@ pub fn spec_type_for_drafter(path: &Path) -> &'static str {
         Some("eagle3") => "draft-eagle3",
         _ => "draft-simple",
     }
+}
+
+/// Multi-token-prediction heads embedded in the model GGUF at `path` (the first shard of a
+/// split model holds the metadata): `<arch>.nextn_predict_layers`, 0 when absent or unreadable.
+pub fn embedded_mtp_layers(path: &Path) -> u64 {
+    alkahest_gguf::Gguf::read_file(path)
+        .ok()
+        .and_then(|g| g.arch_u64("nextn_predict_layers"))
+        .unwrap_or(0)
 }
 
 /// Appends `--jinja` and the template flags for chat-like kinds (ADR 0001 table).
@@ -437,6 +468,13 @@ fn template_args(req: &LaunchRequest, a: &mut Vec<String>) -> Result<()> {
             }
         })?;
         a.extend(["--chat-template-kwargs".into(), json]);
+    }
+    // After the kwargs, which llama-server merges into the same template defaults, so the
+    // dedicated setting wins over a `reasoning_effort` key there.
+    match req.settings.reasoning_effort.as_deref() {
+        None => {}
+        Some("off") => a.extend(["--reasoning".into(), "off".into()]),
+        Some(level) => a.extend(["--reasoning-effort".into(), level.into()]),
     }
     Ok(())
 }
