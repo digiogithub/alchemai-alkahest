@@ -102,3 +102,19 @@ Acceptance:
    Recommendation: auto-select Strata only when the estimator leaves more than about half of
    the expert bytes in RAM (`host_expert_blocks / total_layers > 0.5`), and calibrate that
    threshold in P3.
+
+## P3 recipe pins (from the verified feed, sequence 144)
+
+The feed's Ed25519 signature covers these sha256 values; the cuda13 archive was also checked
+file by file in P0. The packages are hosted on release tag `v0.2.25`.
+
+| Variant | Archive | Size | sha256 |
+|---|---|---|---|
+| linux x86_64 `cuda12.9` (driver >= 575.51) | `strata-inkling-0.1.73-linux-x86_64-cuda-cuda12.tar.gz` | 667,986,515 | `3253833b3302480619dea38feefcd236f2cfe2b1bbb3edbae242330b59e1df93` |
+| linux x86_64 `cuda13.0` (driver >= 580.65) | `strata-inkling-0.1.73-linux-x86_64-cuda-cuda13.tar.gz` | 467,402,705 | `80ada2c5b61606b2e2d655181b4eabada15b63e38989e840ecd59ba26a1107f4` |
+| macOS arm64 `metal` | `strata-inkling-0.1.73-macos-arm64-metal.tar.gz` | 1,073,824 | `7329a34219d9557ba54ea1342b647e29ae6179691ddd4fde2aeb57aba0ad9cd7` |
+
+The archives have no wrapper directory (`strip_components = 0`). The Linux assets set
+`exclude = ["libgomp.so.1", "licenses/GPL-3.txt", "licenses/libgomp.txt",
+"licenses/libgomp-copyright.txt"]`. The recipe needs `base = "strata"`, which exists once
+`EngineId::Strata` does.
