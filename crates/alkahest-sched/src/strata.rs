@@ -10,21 +10,26 @@
 //! # Model, from two measured points
 //!
 //! Inkling 2 Mini UD-Q4_K_XL on an RTX 4000 SFF Ada at 8k context with Strata's automatic fp8
-//! K/V cache (docs/research/strata-p0-spike.md, addendum of 2026-12-05): the trunk is 3.29 GB,
-//! and the process peaks at about 14.2 GB with `--vram-experts-gb 8` and about 10.1 GB with
-//! `--vram-experts-gb 4`. A straight line through both points gives
+//! K/V cache (docs/research/strata-p0-spike.md, addendum of 2026-12-05), the process peaks at
+//! about 14.2 GB with `--vram-experts-gb 8` and about 10.1 GB with `--vram-experts-gb 4`. The
+//! trunk *in the file* is 1.82 GB (17.62 GB of weights, 15.80 GB of experts); the engine widens
+//! it to 3.29 GB on the card. A straight line through both points, in file bytes, gives
 //!
 //! ```text
-//! VRAM = trunk + 1.025 * expert cap + 2.71 GB
+//! VRAM = file trunk + 1.025 * expert cap + 4.18 GB
 //! ```
+//!
+//! The first calibration used the engine's 3.29 GB trunk with the file's 1.82 GB and charged
+//! about 1.5 GB too little; re-measured end to end on 2026-12-05 (cap 10.68 at 131,072 context:
+//! 16,286 MiB used against 16,165 MiB charged).
 //!
 //! The slope ([`EXPERT_VRAM_NUM`] / [`EXPERT_VRAM_DEN`]) is a little above 1 because the cap
 //! counts whole experts per layer and each resident expert carries some bookkeeping. The
-//! intercept ([`VRAM_OVERHEAD_BYTES`]) is the CUDA context, cuBLAS workspace, the runner and
-//! the GPU share of the K/V cache. The expert cap is then
+//! intercept ([`VRAM_OVERHEAD_BYTES`]) is the trunk widening, the CUDA context, cuBLAS
+//! workspace, the runner and the GPU share of the K/V cache. The expert cap is then
 //!
 //! ```text
-//! cap = clamp((budget - trunk - 2.71 GB) / 1.025, 0, all expert bytes)
+//! cap = clamp((budget - file trunk - 4.18 GB) / 1.025, 0, all expert bytes)
 //! ```
 //!
 //! passed in decimal GB with two decimals, rounded down (0 keeps every expert in RAM). Strata
@@ -46,12 +51,17 @@
 
 use crate::memory::ModelProfile;
 
+/// VRAM a forced DSpark drafter takes on top of the placement (ALK-US-0154): measured
+/// 2026-12-05 on Inkling 2 Mini with the 0.4 GB `_Old` Q8_0 drafter at 131,072 context, the
+/// process grew about 1.3 GB (weights, about 440 MiB of state and wider work buffers).
+pub const DRAFT_VRAM_BYTES: u64 = 1_300_000_000;
 /// Numerator of the VRAM used per expert byte placed on the GPU (1.025).
 pub const EXPERT_VRAM_NUM: u64 = 1025;
 /// Denominator of the VRAM used per expert byte placed on the GPU.
 pub const EXPERT_VRAM_DEN: u64 = 1000;
-/// VRAM besides the trunk and the experts: runtime, runner and the GPU K/V share (2.71 GB).
-pub const VRAM_OVERHEAD_BYTES: u64 = 2_710_000_000;
+/// VRAM besides the file's trunk and the experts: the engine's wider copy of the trunk
+/// (1.47 GB more), runtime, runner and the GPU K/V share (2.71 GB): 4.18 GB.
+pub const VRAM_OVERHEAD_BYTES: u64 = 4_180_000_000;
 /// Host RAM of the engine process besides the experts and the K/V cache.
 pub const HOST_OVERHEAD_BYTES: u64 = 1 << 30;
 /// Host RAM of one token of K/V cache (fp8), measured on Inkling 2 Mini.
@@ -152,8 +162,9 @@ mod tests {
     /// Inkling 2 Mini UD-Q4_K_XL as Strata sees it: 3.29 GB of trunk and 14.34 GB of experts
     /// (17.63 GB file), 24 blocks.
     fn inkling() -> ModelProfile {
-        let experts = 14_340_000_000u64 / 24;
-        let trunk_blocks = 3_000_000_000u64 / 24;
+        // The UD-Q4_K_XL file: 15.80 GB of experts, 1.82 GB of trunk.
+        let experts = 15_800_000_016u64 / 24;
+        let trunk_blocks = 1_530_000_000u64 / 24;
         ModelProfile {
             block_count: 24,
             head_count: 32,
@@ -183,7 +194,7 @@ mod tests {
         let p = inkling();
         // ~14.2 GB budget -> cap 8 GB; ~10.1 GB -> cap 4 GB.
         let a = placement(&p, 14_200_000_000, 8192, None, true);
-        assert_eq!(a.trunk_bytes, 3_290_000_000);
+        assert_eq!(a.trunk_bytes, 1_820_000_000);
         assert_eq!(a.gpu_expert_bytes, 8 * GB);
         assert_eq!(a.vram_bytes, 14_200_000_000);
         let b = placement(&p, 10_100_000_000, 8192, None, true);
@@ -216,7 +227,7 @@ mod tests {
         assert_eq!(pl.gpu_expert_bytes, 0);
         assert_eq!(pl.experts_arg_bytes(), 0);
         // Trunk and overhead are charged anyway; admission refuses when they do not fit.
-        assert_eq!(pl.vram_bytes, 3_290_000_000 + VRAM_OVERHEAD_BYTES);
+        assert_eq!(pl.vram_bytes, 1_820_000_000 + VRAM_OVERHEAD_BYTES);
         assert!(pl.vram_bytes > 5 * GB);
     }
 

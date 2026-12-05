@@ -392,7 +392,8 @@ fn fitted_models_keep_back_one_gib_or_five_percent() {
 
 /// Strata (ALK-US-0154): the expert cap fits the budget (usable VRAM * fraction), the charge
 /// is trunk + experts + overhead in VRAM and host experts + host K/V in RAM, and the reserve
-/// keeps the engine inside the charge. Inkling UD-Q4_K_XL-like: 3.29 GB trunk, 14.34 GB experts.
+/// keeps the engine inside the charge. Inkling UD-Q4_K_XL-like: 1.82 GB trunk, 15.80 GB experts
+/// in the file.
 #[test]
 fn strata_places_experts_within_the_budget() {
     use alkahest_engine::{ApiDialect, Capabilities, EngineId, LaunchRequest};
@@ -401,9 +402,9 @@ fn strata_places_experts_within_the_budget() {
     use alkahest_sched::admission::{placement, strata_experts_arg, strata_reserve_mib};
     use alkahest_sched::strata::{HOST_KV_BYTES_PER_TOKEN, HOST_OVERHEAD_BYTES};
     const GB: u64 = 1_000_000_000;
-    let experts = 14_340_000_000u64 / 24;
+    let experts = 15_800_000_016u64 / 24;
     let mut p = profile(24, 0);
-    p.block_weight_bytes = vec![experts + 125_000_000; 24];
+    p.block_weight_bytes = vec![experts + 63_750_000; 24];
     p.block_expert_bytes = vec![experts; 24];
     p.input_weight_bytes = 200_000_000;
     p.output_weight_bytes = 90_000_000;
@@ -460,6 +461,27 @@ fn strata_places_experts_within_the_budget() {
     // 17.75 GB usable -> 14.2 GB budget: the `--vram-experts-gb 8` point.
     let est = placement(&model, &opts, 17_750_000_000);
     assert_eq!(est.moe_cache_bytes, 8 * GB);
+    // A drafter left to Strata (`draft` unset) costs no VRAM; a forced one (`draft=on`)
+    // takes its VRAM out of the budget before the expert cap, so the total charge stays
+    // inside the same budget.
+    model.request.draft_path = Some("/models/dspark.gguf".into());
+    assert_eq!(
+        placement(&model, &opts, 17_750_000_000).moe_cache_bytes,
+        8 * GB
+    );
+    model.request.settings.draft = Some(true);
+    let drafted = placement(&model, &opts, 17_750_000_000);
+    let draft = alkahest_sched::strata::DRAFT_VRAM_BYTES;
+    assert!(drafted.moe_cache_bytes < est.moe_cache_bytes);
+    assert!(drafted.vram_bytes <= est.vram_bytes);
+    assert!(drafted.vram_bytes + draft > est.vram_bytes);
+    model.request.settings.draft = Some(false);
+    assert_eq!(
+        placement(&model, &opts, 17_750_000_000).moe_cache_bytes,
+        8 * GB
+    );
+    model.request.settings.draft = None;
+    model.request.draft_path = None;
     // `moe_cache` (MiB) is an explicit cap.
     model.request.settings.moe_cache = Some("2048".into());
     let est = placement(&model, &opts, 17_750_000_000);

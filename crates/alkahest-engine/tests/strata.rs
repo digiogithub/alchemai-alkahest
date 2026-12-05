@@ -95,6 +95,8 @@ fn launch_spec_runs_the_bridge_in_front_of_the_engine() {
             "4.16",
             "--vram-reserve-mib",
             "5626",
+            "--draft",
+            "off",
             "--chunk",
             "512",
             "--kv-dtype",
@@ -134,9 +136,61 @@ fn defaults_without_scheduler_hints() {
             "--max-context",
             "131072",
             "--parallel",
-            "1"
+            "1",
+            "--draft",
+            "off"
         ]
     );
+    assert!(!spec.env.contains_key("STRATA_INK_DRAFTER"));
+}
+
+/// A model with a DSpark drafter passes it with `--draft auto` (Strata decides); `draft=on`
+/// forces it (`--draft dspark` and `STRATA_INK_DRAFTER=dspark`, without which Strata leaves
+/// it dormant when experts spill to RAM); `draft=off` turns all of it off.
+#[test]
+fn dspark_drafter_is_passed_and_woken() {
+    let mut r = chat();
+    r.draft_path = Some(PathBuf::from("/store/blobs/sha256-2ec7"));
+    let spec = engine().prepare(&r, &install(&[])).unwrap();
+    assert!(spec.args_lossy().ends_with(&[
+        "--dspark".to_owned(),
+        "/store/blobs/sha256-2ec7".to_owned(),
+        "--draft".to_owned(),
+        "auto".to_owned()
+    ]));
+    assert!(!spec.env.contains_key("STRATA_INK_DRAFTER"));
+    r.settings.draft = Some(true);
+    let spec = engine().prepare(&r, &install(&[])).unwrap();
+    let args = spec.args_lossy();
+    let tail: Vec<&str> = args
+        .iter()
+        .skip_while(|a| *a != "--parallel")
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        tail,
+        [
+            "--parallel",
+            "1",
+            "--dspark",
+            "/store/blobs/sha256-2ec7",
+            "--draft",
+            "dspark"
+        ]
+    );
+    assert_eq!(
+        spec.env
+            .get("STRATA_INK_DRAFTER")
+            .map(|v| v.to_string_lossy().into_owned()),
+        Some("dspark".to_owned())
+    );
+    r.settings.draft = Some(false);
+    let spec = engine().prepare(&r, &install(&[])).unwrap();
+    assert!(
+        spec.args_lossy()
+            .ends_with(&["--draft".to_owned(), "off".to_owned()])
+    );
+    assert!(!spec.env.contains_key("STRATA_INK_DRAFTER"));
 }
 
 #[test]

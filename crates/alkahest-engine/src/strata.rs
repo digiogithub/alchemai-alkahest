@@ -140,8 +140,40 @@ impl StrataEngine {
         if let Some(mib) = req.fit_target_mib {
             a.extend(["--vram-reserve-mib".to_owned(), mib.to_string()]);
         }
+        draft_args(req, &mut a);
         a
     }
+}
+
+/// The DSpark block drafter (ALK-US-0154). Strata 0.1.73 reads only the older DSpark layout
+/// (`dspark-Inkling-2-Mini-Q8_0_Old.gguf`). Measured on Inkling 2 Mini with a 20 GiB card at
+/// the same VRAM budget (2026-12-05), forcing the drafter while experts spill to RAM gained
+/// +5% and +15% on average in two runs (from -6% on prose to +21% on code), because its 1.3 GB
+/// come out of the expert cap. That is too variable to force by default, so:
+///
+/// - `draft` unset: `--dspark PATH --draft auto`; the engine drafts only when the whole model
+///   fits with the drafter (large cards).
+/// - `draft=on`: `--draft dspark` plus `STRATA_INK_DRAFTER=dspark`, which forces it.
+/// - `draft=off` or no drafter: `--draft off`, so the engine never probes for a sidecar file
+///   beside the weights.
+fn draft_args(req: &LaunchRequest, a: &mut Vec<String>) {
+    match &req.draft_path {
+        Some(p) if req.settings.draft != Some(false) => {
+            let mode = if forced_draft(req) { "dspark" } else { "auto" };
+            a.extend([
+                "--dspark".to_owned(),
+                p.to_string_lossy().into_owned(),
+                "--draft".to_owned(),
+                mode.to_owned(),
+            ]);
+        }
+        _ => a.extend(["--draft".to_owned(), "off".to_owned()]),
+    }
+}
+
+/// Whether `req` forces its DSpark drafter: it has one and `draft=on` is set.
+fn forced_draft(req: &LaunchRequest) -> bool {
+    req.draft_path.is_some() && req.settings.draft == Some(true)
 }
 
 /// `bytes` as Strata's decimal gigabytes with 2 decimals, rounded down so the engine never
@@ -202,6 +234,13 @@ impl Engine for StrataEngine {
         );
         spec.working_dir = install.root.clone();
         spec.prepend_library_dirs(&install.library_dirs);
+        if forced_draft(req) {
+            // Strata leaves DSpark dormant whenever experts spill to the host, and
+            // `--draft dspark` alone does not wake it. `draft=on` wakes it (the bridge passes
+            // its environment to the engine); see [`draft_args`] for when that pays.
+            spec.env
+                .insert("STRATA_INK_DRAFTER".to_owned(), "dspark".into());
+        }
         let tokenizer = self.tokenizer_path(req);
         spec.arg("__strata-bridge")
             .flag("--host", host_arg(req.host))

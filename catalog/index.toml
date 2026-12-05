@@ -99,8 +99,8 @@ size = 1590
 
 [[files]]
 path = "models/unsloth/inkling-2-mini.toml"
-sha256 = "a3c4a691c323559c49faf07c701c42b5cc21aaeeac3f236c30bf3690137075ef"
-size = 9241
+sha256 = "fb0ac01e503d632ce9b6c8d5211f8e80827f25f235fef4c59fd8174083df2b23"
+size = 9717
 
 [[files]]
 path = "models/unsloth/qwen3.8-27b.toml"

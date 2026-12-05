@@ -270,8 +270,10 @@ pub fn placement(
 /// The Strata engine's placement ([`crate::strata`]) as a [`MemoryEstimate`]: the expert cap
 /// that fits `usable_vram * memory_fraction` (or the `moe_cache` setting in MiB, which then
 /// is the explicit `--vram-experts-gb`), charged as trunk + experts + overhead in VRAM and the
-/// host experts plus the host K/V cache in RAM. `moe_cache_bytes` carries the expert bytes on
-/// the GPU, which the scheduler passes to the engine.
+/// host experts plus the host K/V cache in RAM. A forced DSpark drafter (`draft=on`) adds
+/// [`crate::strata::DRAFT_VRAM_BYTES`] of VRAM, taken from the budget first; any drafter adds
+/// its file size in RAM. `moe_cache_bytes` carries the expert bytes on the GPU, which the scheduler passes to
+/// the engine.
 fn strata_estimate(
     model: &ResolvedModel,
     profile: &crate::memory::ModelProfile,
@@ -291,7 +293,31 @@ fn strata_estimate(
         _ => None,
     };
     let context = context_length(model, opts);
-    let p = crate::strata::placement(profile, budget, context, cap_override, on_gpu);
+    // A forced DSpark drafter (`draft=on`) takes its weights and state out of the budget
+    // before the expert cap; with `draft` unset Strata loads it only when everything fits.
+    let draft_vram = if on_gpu && has_drafter(model) && model.request.settings.draft == Some(true) {
+        crate::strata::DRAFT_VRAM_BYTES
+    } else {
+        0
+    };
+    let mut p = crate::strata::placement(
+        profile,
+        budget.saturating_sub(draft_vram),
+        context,
+        cap_override,
+        on_gpu,
+    );
+    p.vram_bytes = p.vram_bytes.saturating_add(draft_vram);
+    p.ram_bytes = p.ram_bytes.saturating_add(if has_drafter(model) {
+        model
+            .request
+            .draft_path
+            .as_deref()
+            .and_then(|f| std::fs::metadata(f).ok())
+            .map_or(0, |m| m.len())
+    } else {
+        0
+    });
     MemoryEstimate {
         weights_bytes: profile.weights_bytes(),
         kv_bytes: p.host_kv_bytes,

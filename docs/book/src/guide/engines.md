@@ -160,6 +160,15 @@ it (the rest of the experts stay in RAM), plus `--vram-reserve-mib` so its K/V c
 grow past that share. The context defaults to 131072 tokens; the K/V cache beyond what fits on
 the GPU lives in host RAM. The `moe_cache` setting (MiB) sets the expert cap by hand.
 
+Drafter: the Strata variant ships the DSpark drafter in the older layout that Strata 0.1.73
+reads (`dspark-Inkling-2-Mini-Q8_0_Old.gguf`, 0.4 GB), passed as `--dspark`.
+
+- With `draft` unset, the engine uses it only when the whole model fits with it.
+- `alkahest config model <m> set draft=on` forces it while experts spill to RAM. It costs
+  1.3 GB of VRAM, taken from the expert cap, and gained 5 to 15% on a 20 GiB card (more on
+  code than on prose).
+- `draft=off` turns it off.
+
 RAM: Strata keeps every expert in pinned host memory, whatever the cap, so the model needs RAM
 for all its weights plus the host K/V cache. That is about 21 GB for Inkling 2 Mini
 UD-Q4_K_XL at the default context, and `alkahest ps` shows it as the CPU share. Pinned memory
