@@ -356,7 +356,7 @@ fn lenient_tool_bodies() {
         parse_tool_body("", r#"{"name":"h","args":[1]}"#, json, false),
         call("h", r#"{"value":[1]}"#)
     );
-    // Unparseable body with a header.
+    // Unparsable body with a header.
     assert_eq!(
         parse_tool_body("k", "oops", json, false),
         call("k", r#"{"raw":"oops"}"#)

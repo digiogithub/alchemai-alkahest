@@ -27,3 +27,9 @@ PN = "PN"
 flate = "flate"
 # Ollama's `/set nothink` REPL command, kept for muscle memory.
 nothink = "nothink"
+# llama.cpp's `-ot` (--override-tensor) flag.
+ot = "ot"
+# NVFP4's UE4M3 (unsigned E4M3) block scales.
+UE = "UE"
+# Truncated "café" in the stop-sequence tests of alkahest-strata-bridge.
+caf = "caf"
