@@ -55,8 +55,18 @@ pub fn is_mmproj(path: &str) -> bool {
 }
 
 /// File-name prefixes of speculative-decoding drafters published next to their target model
-/// (Unsloth's `dspark-<Model>-Q8_0.gguf`, DFlash and EAGLE-3 heads).
-const DRAFTER_PREFIXES: &[&str] = &["dspark-", "dflash-", "dflash2-", "eagle3-", "draft-"];
+/// (Unsloth's `dspark-<Model>-Q8_0.gguf`, DFlash and EAGLE-3 heads, `mtp-<Model>-Q8_0.gguf`
+/// multi-token-prediction sidecars).
+const DRAFTER_PREFIXES: &[&str] = &[
+    "dspark-", "dflash-", "dflash2-", "eagle3-", "draft-", "mtp-",
+];
+
+/// Whether a drafter file is a multi-token-prediction sidecar (`mtp-*.gguf`): the MTP head
+/// split out of a model that usually embeds it as well (Unsloth's Qwen4 GGUFs carry
+/// `blk.N.nextn.*` in their first shard), so it is never shipped by default.
+pub fn is_mtp_sidecar(path: &str) -> bool {
+    base_name(path).starts_with("mtp-")
+}
 
 #[allow(clippy::expect_used)] // constant pattern, covered by tests
 static LORA_RE: LazyLock<Regex> =
@@ -101,17 +111,21 @@ pub fn lora_files(files: &[RepoFile]) -> Vec<RepoFile> {
 
 /// Picks the drafter to ship with a model: files at the repository root before files in
 /// folders (Unsloth keeps superseded formats in `*_Old` and `*_Support` folders), names
-/// without `old`, then `Q8_0`, then the smallest.
+/// without `old`, then `Q8_0`, then the smallest. MTP sidecars ([`is_mtp_sidecar`]) are not
+/// picked: the model's own GGUF embeds the head and `draft = true` drafts with it.
 pub fn pick_drafter(drafters: &[RepoFile]) -> Option<&RepoFile> {
-    drafters.iter().min_by_key(|f| {
-        let lower = f.path.to_ascii_lowercase();
-        (
-            lower.contains('/'),
-            lower.contains("old"),
-            detect_quant(&f.path).as_deref() != Some("Q8_0"),
-            f.size.unwrap_or(u64::MAX),
-        )
-    })
+    drafters
+        .iter()
+        .filter(|f| !is_mtp_sidecar(&f.path))
+        .min_by_key(|f| {
+            let lower = f.path.to_ascii_lowercase();
+            (
+                lower.contains('/'),
+                lower.contains("old"),
+                detect_quant(&f.path).as_deref() != Some("Q8_0"),
+                f.size.unwrap_or(u64::MAX),
+            )
+        })
 }
 
 /// A loadable model: one GGUF file or all shards of a split model.
@@ -133,6 +147,34 @@ impl GgufVariant {
     pub fn primary(&self) -> &RepoFile {
         &self.files[0]
     }
+
+    /// Whether this is an Unsloth Dynamic quant: the file name carries `UD-<quant>`
+    /// (`Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf`).
+    pub fn is_dynamic(&self) -> bool {
+        self.quant.as_ref().is_some_and(|q| {
+            base_name(&self.primary().path).contains(&format!("ud-{}", q.to_ascii_lowercase()))
+        })
+    }
+
+    /// The quant as the publisher names it: `UD-Q4_K_XL` for an Unsloth Dynamic quant, else
+    /// [`GgufVariant::quant`].
+    pub fn label(&self) -> Option<String> {
+        let q = self.quant.clone()?;
+        Some(if self.is_dynamic() {
+            format!("UD-{q}")
+        } else {
+            q
+        })
+    }
+}
+
+/// `UD-Q4_K_XL` / `ud_q4_k_xl` -> `Q4_K_XL`: the quant without Unsloth's Dynamic prefix, or
+/// `None` when the name has no such prefix.
+pub fn strip_dynamic(quant: &str) -> Option<&str> {
+    let p = quant.get(..3)?;
+    p.eq_ignore_ascii_case("ud-")
+        .then(|| &quant[3..])
+        .or_else(|| p.eq_ignore_ascii_case("ud_").then(|| &quant[3..]))
 }
 
 /// Groups the GGUF files of a repository into variants, excluding projectors, drafters and
@@ -191,17 +233,27 @@ pub fn pick_mmproj(projectors: &[RepoFile]) -> Option<&RepoFile> {
 }
 
 /// Picks a variant. With `requested` (case-insensitive, e.g. `q4_k_m`) only an exact quant
-/// match qualifies. Without it the first hit of [`DEFAULT_QUANT_PREFERENCE`] wins, then the
-/// smallest variant, so a repository with unusual names still resolves.
+/// match qualifies; Unsloth's Dynamic spelling (`UD-Q4_K_XL`, how its model cards and
+/// `llama-server -hf` name the quant) matches the Dynamic variant of that quant. Without it the
+/// first hit of [`DEFAULT_QUANT_PREFERENCE`] wins, then the smallest variant, so a repository
+/// with unusual names still resolves.
 pub fn pick_variant<'a>(
     variants: &'a [GgufVariant],
     requested: Option<&str>,
 ) -> Option<&'a GgufVariant> {
     if let Some(want) = requested {
-        let want = want.to_ascii_uppercase();
-        return variants
+        let (want, dynamic) = match strip_dynamic(want) {
+            Some(base) => (base.to_ascii_uppercase(), true),
+            None => (want.to_ascii_uppercase(), false),
+        };
+        let mut hits = variants
             .iter()
-            .find(|v| v.quant.as_deref() == Some(want.as_str()));
+            .filter(|v| v.quant.as_deref() == Some(want.as_str()));
+        return if dynamic {
+            hits.find(|v| v.is_dynamic())
+        } else {
+            hits.next()
+        };
     }
     DEFAULT_QUANT_PREFERENCE
         .iter()
@@ -288,6 +340,54 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert!(is_lora("adapter_LoRA.gguf"));
         assert!(!is_lora("Flora-7B-Q4_K_M.gguf"));
+    }
+
+    /// The layout of unsloth/Qwen4-35B-A3B-GGUF: Dynamic quants split in two (weights, then
+    /// the engram table), a plain Q8_0, and an MTP sidecar in a folder.
+    fn qwen4_repo() -> Vec<RepoFile> {
+        vec![
+            file("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf", 38),
+            file("Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf", 21),
+            file(
+                "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+                24,
+            ),
+            file(
+                "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+                11,
+            ),
+            file("UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", 23),
+            file("UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", 11),
+            file("MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf", 2),
+            file("mmproj-F16.gguf", 1),
+        ]
+    }
+
+    #[test]
+    fn unsloth_dynamic_spelling_selects_the_dynamic_quant() {
+        let v = gguf_variants(&qwen4_repo());
+        assert_eq!(v.len(), 3, "the MTP sidecar is not a variant: {v:?}");
+        for want in ["UD-Q4_K_XL", "ud-q4_k_xl", "UD_Q4_K_XL", "Q4_K_XL"] {
+            let got = pick_variant(&v, Some(want)).unwrap();
+            assert_eq!(got.files.len(), 2, "{want}");
+            assert_eq!(got.label().as_deref(), Some("UD-Q4_K_XL"), "{want}");
+        }
+        assert!(pick_variant(&v, Some("UD-Q8_0")).is_none());
+        assert_eq!(
+            pick_variant(&v, Some("Q8_0")).unwrap().label().as_deref(),
+            Some("Q8_0")
+        );
+        assert_eq!(strip_dynamic("UD-IQ4_XS"), Some("IQ4_XS"));
+        assert_eq!(strip_dynamic("Q4_K_M"), None);
+    }
+
+    #[test]
+    fn mtp_sidecars_are_drafters_never_shipped_by_default() {
+        let files = qwen4_repo();
+        let d = drafter_files(&files);
+        assert_eq!(d.len(), 1);
+        assert!(is_mtp_sidecar(&d[0].path));
+        assert_eq!(pick_drafter(&d), None);
     }
 
     #[test]

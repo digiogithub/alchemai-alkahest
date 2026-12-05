@@ -106,3 +106,8 @@ size = 9717
 path = "models/unsloth/qwen3.8-27b.toml"
 sha256 = "c0658e061398f1a92fff74db9ac8b4c7071e33bc434ad9581c9815fc6892ab8b"
 size = 5922
+
+[[files]]
+path = "models/unsloth/qwen4-35b-a3b.toml"
+sha256 = "b403b5a35df95ad5f85b9c5bfe924d2090121e157e22723c0c498184cb5707c9"
+size = 7593

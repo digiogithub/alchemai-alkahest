@@ -30,7 +30,8 @@ pub enum TemplateFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ModelFileKind {
-    /// The weights; exactly one per variant.
+    /// The weights: one file, or every shard of a model split with `llama-gguf-split`
+    /// (`<name>-00001-of-0000N.gguf` ... in shard order).
     Model,
     /// Multimodal projector.
     Projector,
@@ -218,13 +219,17 @@ impl ModelEntry {
                     return Err(at("template_format without template_text".into()));
                 }
             }
-            if v.files
+            let weights: Vec<String> = v
+                .files
                 .iter()
                 .filter(|f| f.kind == ModelFileKind::Model)
-                .count()
-                != 1
-            {
-                return Err(at("exactly one file must have kind = \"model\"".into()));
+                .map(|f| f.store_name().unwrap_or_default())
+                .collect();
+            if weights.is_empty() {
+                return Err(at("one file must have kind = \"model\"".into()));
+            }
+            if weights.len() > 1 {
+                check_shards(&weights).map_err(at)?;
             }
             for (i, f) in v.files.iter().enumerate() {
                 let name = f.store_name().unwrap_or_else(|| format!("files[{i}]"));
@@ -261,6 +266,37 @@ impl ModelEntry {
     }
 }
 
+/// Several `kind = "model"` files must be the shards of one split GGUF, listed in order:
+/// `<prefix>-00001-of-0000N.gguf` through `<prefix>-0000N-of-0000N.gguf`, one prefix.
+fn check_shards(names: &[String]) -> Result<(), String> {
+    let n = names.len();
+    let parse = |name: &str| -> Option<(String, usize, usize)> {
+        let stem = name.strip_suffix(".gguf")?;
+        let (head, total) = stem.rsplit_once("-of-")?;
+        let (prefix, index) = head.rsplit_once('-')?;
+        let five = |s: &str| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit());
+        (five(index) && five(total))
+            .then(|| Some((prefix.to_string(), index.parse().ok()?, total.parse().ok()?)))
+            .flatten()
+    };
+    let mut prefix: Option<String> = None;
+    for (i, name) in names.iter().enumerate() {
+        let bad = || {
+            format!(
+                "{n} model files must be the shards of one split GGUF in order \
+                 (<name>-00001-of-{n:05}.gguf ...); {name} is not shard {} of {n}",
+                i + 1
+            )
+        };
+        let (p, index, total) = parse(name).ok_or_else(bad)?;
+        if index != i + 1 || total != n || prefix.as_ref().is_some_and(|q| *q != p) {
+            return Err(bad());
+        }
+        prefix = Some(p);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +328,43 @@ size = 24
             e.variants[0].files[0].store_name().as_deref(),
             Some("a.gguf")
         );
+    }
+
+    /// A split GGUF lists every shard as a `model` file, in order; anything else with more
+    /// than one `model` file is refused.
+    #[test]
+    fn split_weights_are_shards_in_order() {
+        let shard = |n: &str| {
+            format!(
+                "[[variants.files]]\nkind = \"model\"\nurl = \"https://example.org/{n}\"\n\
+                 sha256 = \"a4e5e156ddec27e286f75328784d7106b60a4eb1d246e950a001a3f944fbda99\"\nsize = 24\n"
+            )
+        };
+        let head = BASE.split("[[variants.files]]").next().unwrap().to_string();
+        let entry = |files: &[&str]| {
+            let mut t = head.clone();
+            for f in files {
+                t.push_str(&shard(f));
+            }
+            parse(&t)
+        };
+        let ok = entry(&[
+            "m-UD-Q4_K_XL-00001-of-00002.gguf",
+            "m-UD-Q4_K_XL-00002-of-00002.gguf",
+        ]);
+        assert_eq!(ok.validate("acme/assistant"), Ok(()));
+        for bad in [
+            &["m-00002-of-00002.gguf", "m-00001-of-00002.gguf"][..],
+            &["m-00001-of-00003.gguf", "m-00002-of-00003.gguf"][..],
+            &["a-00001-of-00002.gguf", "b-00002-of-00002.gguf"][..],
+            &["a.gguf", "b.gguf"][..],
+        ] {
+            let err = entry(bad).validate("acme/assistant").unwrap_err();
+            assert!(
+                err.to_string().contains("shards of one split GGUF"),
+                "{err}"
+            );
+        }
     }
 
     #[test]

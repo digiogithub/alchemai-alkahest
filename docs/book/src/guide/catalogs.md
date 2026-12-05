@@ -55,7 +55,7 @@ quant = "Q4_K_M"
 template = "chatml"
 params = { num_ctx = 8192 }
 [[variants.files]]
-kind = "model"          # exactly one model file per variant
+kind = "model"          # one model file per variant, or every shard of a split GGUF in order
 url = "https://example.org/assistant-q4_k_m.gguf"   # or urls = [mirror, mirror]
 sha256 = "..."          # mandatory
 size = 123456789        # mandatory, bytes

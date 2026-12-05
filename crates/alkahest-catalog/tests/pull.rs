@@ -494,3 +494,82 @@ async fn search_lists_catalog_models() {
     assert_eq!(only[0].catalog, "official");
     assert!(search_models(&states, "nothing-like-this", None).is_empty());
 }
+
+/// A variant whose weights are a split GGUF (Unsloth's Qwen4: weights, then the engram
+/// table) lists every shard as a `model` file; the manifest keeps them as model layers in
+/// shard order and the store builds the view directory llama.cpp loads.
+#[tokio::test]
+async fn split_weights_pull_as_shards_in_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = MockServer::start().await;
+    let one = gguf();
+    let mut two = gguf();
+    two.extend_from_slice(b"second shard");
+    serve(&server, "/a.gguf", one.clone()).await;
+    serve(&server, "/b.gguf", two.clone()).await;
+    let model = format!(
+        r#"name = "acme/assistant"
+description = "Split fixture."
+license = "apache-2.0"
+
+[[variants]]
+tag = "ud-q4_k_xl"
+quant = "UD-Q4_K_XL"
+engine = "llama-cpp"
+[[variants.files]]
+kind = "model"
+url = "{u}/a.gguf"
+sha256 = "{d1}"
+size = {s1}
+filename = "assistant-UD-Q4_K_XL-00001-of-00002.gguf"
+[[variants.files]]
+kind = "model"
+url = "{u}/b.gguf"
+sha256 = "{d2}"
+size = {s2}
+filename = "assistant-UD-Q4_K_XL-00002-of-00002.gguf"
+"#,
+        u = server.uri(),
+        d1 = digest(&one),
+        s1 = one.len(),
+        d2 = digest(&two),
+        s2 = two.len(),
+    );
+    let src = dir_catalog(tmp.path(), "official", &model);
+    let data = tmp.path().join("data");
+    let states = states(&data, &[src]).await;
+    let t = transfer(tmp.path());
+    let out = pull_catalog(
+        &t,
+        &states,
+        &name("alkahest/acme/assistant"),
+        None,
+        &NoCredentials,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(out.downloaded, (one.len() + two.len()) as u64);
+    let stored = t.store().read_manifest(&out.name).unwrap().unwrap();
+    let shards: Vec<_> = stored
+        .manifest
+        .layers
+        .iter()
+        .filter(|l| l.media_type == media_type::MODEL)
+        .map(|l| l.name.clone().unwrap())
+        .collect();
+    assert_eq!(
+        shards,
+        [
+            "assistant-UD-Q4_K_XL-00001-of-00002.gguf",
+            "assistant-UD-Q4_K_XL-00002-of-00002.gguf"
+        ]
+    );
+    let view = t
+        .store()
+        .materialise_snapshot(&stored.digest, &stored.manifest)
+        .unwrap();
+    for s in &shards {
+        assert!(view.join(s).is_file(), "{s} in {}", view.display());
+    }
+}

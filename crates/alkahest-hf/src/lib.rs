@@ -38,7 +38,8 @@ pub use client::{DEFAULT_REVISION, HfClient};
 pub use error::{HfError, Result, TOKEN_HINT};
 pub use gguf::{
     DEFAULT_QUANT_PREFERENCE, GgufVariant, detect_quant, drafter_files, gguf_variants, is_drafter,
-    is_lora, is_mmproj, lora_files, mmproj_files, pick_drafter, pick_mmproj, pick_variant,
+    is_lora, is_mmproj, is_mtp_sidecar, lora_files, mmproj_files, pick_drafter, pick_mmproj,
+    pick_variant, strip_dynamic,
 };
 pub use recommended::{ParamSource, RecommendedParams, SamplingParams};
 pub use token::{

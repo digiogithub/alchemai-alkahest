@@ -30,7 +30,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::{
     GgufVariant, HfClient, HfError, RepoFile, drafter_files, gguf_variants, lora_files,
-    mmproj_files, pick_drafter, pick_mmproj, pick_variant,
+    mmproj_files, pick_drafter, pick_mmproj, pick_variant, strip_dynamic,
 };
 
 /// Media type of the layer holding [`crate::RecommendedParams`] as JSON.
@@ -158,7 +158,7 @@ pub fn select_files(
     let available = || {
         variants
             .iter()
-            .map(|v| v.quant.clone().unwrap_or_else(|| v.primary().path.clone()))
+            .map(|v| v.label().unwrap_or_else(|| v.primary().path.clone()))
             .collect::<Vec<_>>()
             .join(", ")
     };
@@ -191,12 +191,17 @@ pub fn select_files(
 }
 
 /// The store name for a pull: the requested quant or file, else the quant that was picked, so
-/// `hf.co/org/repo` lands as `hf.co/org/repo:Q4_K_M`.
+/// `hf.co/org/repo` lands as `hf.co/org/repo:Q4_K_M`. A request in Unsloth's Dynamic
+/// spelling keeps it (`:UD-Q4_K_XL`); the plain spelling keeps the plain tag (`:Q4_K_XL`).
 fn store_name(hf: &HfRef, variant: &GgufVariant) -> Result<ModelName, HfPullError> {
     match (hf.selector(), &variant.quant) {
         (None, Some(q)) => Ok(ModelName::new("hf.co", hf.org(), hf.repo(), q)?),
-        (Some(HfSelector::Quant(_)), Some(q)) => {
-            Ok(ModelName::new("hf.co", hf.org(), hf.repo(), q)?)
+        (Some(HfSelector::Quant(want)), Some(q)) => {
+            let tag = match (strip_dynamic(want), variant.label()) {
+                (Some(_), Some(label)) => label,
+                _ => q.clone(),
+            };
+            Ok(ModelName::new("hf.co", hf.org(), hf.repo(), &tag)?)
         }
         _ => Ok(hf.to_model_name()?),
     }
