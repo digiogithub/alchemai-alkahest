@@ -2,14 +2,14 @@
 id: ALK-US-0163
 type: story
 title: "HF pulls run at the full trained context (1M for Qwen4): the recommended layer takes the GGUF context_length"
-status: in_progress
+status: in_review
 priority: high
 parent: ALK-EP-0005
 milestone: ALK-M-0004
 author: mcp
 labels: [hf, sched, qwen4]
 created: 2026-12-05T15:24:07Z
-updated: 2026-12-05T18:47:44Z
+updated: 2026-12-05T18:48:11Z
 started: 2026-12-05T18:47:44Z
 inbox:
   status: pending
