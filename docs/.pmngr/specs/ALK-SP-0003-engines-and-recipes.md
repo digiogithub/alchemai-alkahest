@@ -5,7 +5,7 @@ title: Engines and recipes
 status: backlog
 labels: [engine, recipes]
 created: 2026-10-16T22:37:34Z
-updated: 2026-10-19T15:33:31Z
+updated: 2026-12-05T09:04:07Z
 requirements:
   R1:
     status: backlog
@@ -34,10 +34,12 @@ requirements:
         - crates/alkahest-engine/src/error.rs#EngineError
         - crates/alkahest-engine/src/llama_cpp.rs#LlamaCppEngine
         - crates/alkahest-engine/src/vllm.rs#VllmEngine
+        - crates/alkahest-engine/src/strata.rs#StrataEngine
         - crates/alkahest-recipes/src/build.rs#build_venv
         - crates/alkahest-recipes/src/recipe.rs#VenvBuild
         - crates/alkahest-sched/src/safetensors.rs#estimate_vllm
         - recipes/vllm.toml
+        - recipes/strata.toml
       tests:
         - crates/alkahest-engine/tests/selection.rs#bonsai_routing
         - crates/alkahest-engine/tests/selection.rs#rules_by_format_kind_and_quant
@@ -58,6 +60,8 @@ requirements:
         - crates/alkahest-engine/tests/forks.rs#a_fork_is_never_taken_from_path
         - crates/alkahest-engine/tests/forks.rs#an_unknown_engine_is_refused_with_the_known_ones
         - crates/alkahest-engine/tests/forks.rs#an_installed_fork_runs_without_its_recipe
+        - crates/alkahest-engine/tests/strata.rs#selected_only_by_the_engine_setting
+        - crates/alkahest-engine/src/select.rs#strata_is_selected_only_when_requested
   R3:
     status: backlog
     trace:
@@ -137,7 +141,7 @@ Each engine SHALL declare its capabilities (chat, completion, embeddings, rerank
 
 ### ALK-SP-0003.R2 — Engine selection
 
-The system SHALL select the engine from the model format and quantization: PQ2_0 and PTQ1_0 GGUF to the PrismML llama.cpp engine, other GGUF to mainline llama.cpp, safetensors to vLLM on Linux with NVIDIA and on macOS with Apple Silicon (M1 to M4, aarch64) where vLLM supports it; a per-model `engine` setting SHALL override the rule. Fork engines (recipes with `base`, ADR 0007) SHALL never be selected automatically; the per-model `engine` setting MAY name a fork engine (`<id>[@<version>]`), which then runs through its family's adapter.
+The system SHALL select the engine from the model format and quantization: PQ2_0 and PTQ1_0 GGUF to the PrismML llama.cpp engine, other GGUF to mainline llama.cpp, safetensors to vLLM on Linux with NVIDIA and on macOS with Apple Silicon (M1 to M4, aarch64) where vLLM supports it; a per-model `engine` setting SHALL override the rule. Fork engines (recipes with `base`, ADR 0007) SHALL never be selected automatically; the per-model `engine` setting MAY name a fork engine (`<id>[@<version>]`), which then runs through its family's adapter. The Strata engine (ADR 0009) SHALL never be selected automatically either; it runs only when the per-model `engine` setting or the catalog variant's engine names it.
 
 #### Scenario: bonsai routing
 - **WHEN** a Ternary-Bonsai-2 PQ2_0 model is requested
@@ -147,6 +151,11 @@ The system SHALL select the engine from the model format and quantization: PQ2_0
 - **GIVEN** an installed fork engine `llama-cpp-turboquant` with `base = "llama-cpp"`
 - **WHEN** a GGUF model without an `engine` setting is requested
 - **THEN** mainline llama.cpp is launched, and only a model with `engine=llama-cpp-turboquant` runs on the fork
+
+#### Scenario: Strata is opt-in
+- **GIVEN** an installed Strata engine
+- **WHEN** an Inkling 2 GGUF model without an `engine` setting is requested
+- **THEN** llama.cpp is launched, and only a model with `engine=strata` (or the `-strata` catalog variant) runs on Strata
 
 ### ALK-SP-0003.R3 — Recipe format
 

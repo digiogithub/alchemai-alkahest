@@ -1,7 +1,8 @@
 # Plan: Strata stage 2 bridge, phases P1 to P3 (ALK-US-0154)
 
-Status: in progress. Approved by the product owner on 2026-12-05, after
-ALK-US-0156 (agentd #2893).
+Status: P1 to P3 done on 2026-12-05 (opt-in Strata engine, GPU end to end passed; see
+[[2026-12-05-strata-p3-integration]]). Still open: the DFlash 2 drafter and auto-selection.
+Approved by the product owner on 2026-12-05, after ALK-US-0156 (agentd #2893).
 
 Builds on:
 
