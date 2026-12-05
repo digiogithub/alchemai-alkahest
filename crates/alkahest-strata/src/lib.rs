@@ -13,12 +13,14 @@
 //!   commands, streams events, runs a solo generation with cancel, and shuts the process down.
 //!
 //! The crate also ships `strata-mock-engine`, a small binary that speaks the same protocol with
-//! deterministic output, used by the tests here and by the bridge's tests.
+//! deterministic output, used by the tests here and by the bridge's tests; its code is the
+//! [`mock`] module, so the bridge crate builds the same engine as a binary of its own.
 //!
 //! Protocol reference: `docs/research/strata-engine-protocol-and-bridge-design.md`, section 1.
 
 pub mod client;
 pub mod codec;
+pub mod mock;
 pub mod proto;
 
 pub use client::{ClientError, EngineProcess, Generation, SpawnConfig, StderrTarget};

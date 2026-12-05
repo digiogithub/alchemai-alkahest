@@ -103,6 +103,40 @@ pub struct SearchArgs {
     pub catalog: Option<String>,
 }
 
+/// Arguments of the hidden `alkahest __strata-bridge` (the HTTP bridge in front of a Strata
+/// engine, launched by the Strata engine adapter). It listens on the global `--host` and
+/// `--port`; `--port` is required.
+#[derive(Debug, Args)]
+pub struct StrataBridgeArgs {
+    /// The `strata-inkling` executable.
+    #[arg(long, value_name = "PATH")]
+    pub engine: PathBuf,
+    /// The `tokenizer.hf.json` exported with `strata-inkling --export-tokenizer`.
+    #[arg(long, value_name = "FILE")]
+    pub tokenizer: PathBuf,
+    /// Chat template; default: `chat_template.jinja` next to the tokenizer.
+    #[arg(long, value_name = "FILE")]
+    pub template: Option<PathBuf>,
+    /// Model name in responses and `/v1/models`.
+    #[arg(long, value_name = "NAME", default_value = "strata")]
+    pub alias: String,
+    /// Append the engine's stderr to this file instead of the bridge's stderr.
+    #[arg(long, value_name = "FILE")]
+    pub log: Option<PathBuf>,
+    /// Reasoning effort of requests that name none (none, minimal, low, medium, high, max).
+    #[arg(long, value_name = "LEVEL", default_value = "low")]
+    pub effort: String,
+    /// `max_tokens` of requests that name none (capped by the room left in the context).
+    #[arg(long, value_name = "N")]
+    pub default_max_tokens: Option<u32>,
+    /// Seconds the engine may take to print READY.
+    #[arg(long, value_name = "SECONDS", default_value_t = 900)]
+    pub ready_timeout: u64,
+    /// Engine arguments after `--` (`--native MODEL --max-context N ...`); `--serve` is added.
+    #[arg(last = true, value_name = "ENGINE_ARGS")]
+    pub engine_args: Vec<std::ffi::OsString>,
+}
+
 /// Arguments of `alkahest desktop`.
 #[derive(Debug, Args)]
 pub struct DesktopArgs {
@@ -242,6 +276,10 @@ pub struct UpdateArgs {
 /// [`Command::owner`].
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Internal: HTTP bridge in front of a Strata engine (launched by the Strata engine
+    /// adapter, not for interactive use).
+    #[command(name = "__strata-bridge", hide = true)]
+    StrataBridge(StrataBridgeArgs),
     /// Print a shell completion script to stdout.
     Completions {
         /// Target shell.
@@ -768,6 +806,7 @@ impl Command {
             | Self::Stop { .. }
             | Self::Config { .. }
             | Self::Completions { .. }
+            | Self::StrataBridge(_)
             | Self::Sysinfo
             | Self::Update(_)
             | Self::Serve { .. }
@@ -809,6 +848,7 @@ impl Command {
             Self::Update(_) => "update",
             Self::Config { .. } => "config",
             Self::Completions { .. } => "completions",
+            Self::StrataBridge(_) => "__strata-bridge",
         }
     }
 }

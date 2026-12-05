@@ -67,6 +67,8 @@ alkahest-pull = { path = "crates/alkahest-pull" }
 alkahest-recipes = { path = "crates/alkahest-recipes" }
 alkahest-sched = { path = "crates/alkahest-sched" }
 alkahest-store = { path = "crates/alkahest-store" }
+alkahest-strata = { path = "crates/alkahest-strata" }
+alkahest-strata-bridge = { path = "crates/alkahest-strata-bridge" }
 alkahest-strata-front = { path = "crates/alkahest-strata-front" }
 alkahest-sysinfo = { path = "crates/alkahest-sysinfo" }
 

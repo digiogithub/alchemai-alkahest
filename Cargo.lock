@@ -180,6 +180,7 @@ dependencies = [
  "alkahest-recipes",
  "alkahest-sched",
  "alkahest-store",
+ "alkahest-strata-bridge",
  "alkahest-sysinfo",
  "anyhow",
  "assert_cmd",
@@ -536,6 +537,25 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "alkahest-strata-bridge"
+version = "1.6.0"
+dependencies = [
+ "alkahest-strata",
+ "alkahest-strata-front",
+ "async-stream",
+ "axum",
+ "futures",
+ "rand 0.10.3",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

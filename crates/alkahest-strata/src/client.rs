@@ -303,6 +303,12 @@ impl EngineProcess {
         self.child.id()
     }
 
+    /// The exit status if the process has already exited, without waiting. Lets an idle owner
+    /// notice an engine that died between requests (no request would read the closed pipe).
+    pub fn try_exit_status(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().ok().flatten()
+    }
+
     /// Sends `cmd` after the capability gate ([`Capabilities::check`]).
     pub async fn send(&mut self, cmd: &Command) -> Result<(), ClientError> {
         let line = cmd.encode_for(&self.caps)?;

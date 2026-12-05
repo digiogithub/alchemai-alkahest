@@ -23,6 +23,7 @@ mod service_launchd;
 mod service_windows;
 mod speech_cmd;
 mod store_import_cmd;
+mod strata_bridge_cmd;
 mod sysinfo_cmd;
 mod update;
 // The renderer is consumed by the listing commands (`ls`, `ps`, ...) of ALK-US-0012/0031.
@@ -58,6 +59,10 @@ fn main() -> ExitCode {
     if let Command::Completions { shell } = &cli.command {
         write_completions(*shell, &mut std::io::stdout());
         return ExitCode::SUCCESS;
+    }
+    // The Strata bridge is an engine process: no configuration file, its own logging.
+    if let Command::StrataBridge(args) = &cli.command {
+        return strata_bridge_cmd::run(args, &cli.global);
     }
     match run(&cli) {
         Ok(code) => code,

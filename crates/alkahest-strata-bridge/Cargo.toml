@@ -1,0 +1,39 @@
+[package]
+name = "alkahest-strata-bridge"
+description = "Alkahest: llama-server compatible HTTP bridge in front of one `strata-inkling --serve` process (chat completions, tokenize, health)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Test-only engine: the mock of `alkahest-strata`, built here because Cargo exposes
+# `CARGO_BIN_EXE_*` only for the binaries of the crate under test. Never packaged (the bundles
+# ship the `alkahest` binary only).
+[[bin]]
+name = "strata-bridge-mock-engine"
+path = "src/bin/strata-bridge-mock-engine.rs"
+test = false
+doc = false
+
+[dependencies]
+alkahest-strata.workspace = true
+alkahest-strata-front.workspace = true
+async-stream.workspace = true
+axum.workspace = true
+rand.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true

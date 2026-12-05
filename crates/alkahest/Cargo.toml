@@ -36,6 +36,7 @@ alkahest-pull.workspace = true
 alkahest-recipes.workspace = true
 alkahest-sched.workspace = true
 alkahest-store.workspace = true
+alkahest-strata-bridge.workspace = true
 alkahest-sysinfo.workspace = true
 anyhow.workspace = true
 clap.workspace = true
