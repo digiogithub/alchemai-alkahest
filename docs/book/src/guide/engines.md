@@ -160,6 +160,11 @@ it (the rest of the experts stay in RAM), plus `--vram-reserve-mib` so its K/V c
 grow past that share. The context defaults to 131072 tokens; the K/V cache beyond what fits on
 the GPU lives in host RAM. The `moe_cache` setting (MiB) sets the expert cap by hand.
 
+RAM: Strata keeps every expert in pinned host memory, whatever the cap, so the model needs RAM
+for all its weights plus the host K/V cache. That is about 21 GB for Inkling 2 Mini
+UD-Q4_K_XL at the default context, and `alkahest ps` shows it as the CPU share. Pinned memory
+cannot be swapped out.
+
 What works: chat, reasoning (`reasoning_effort`, thinking on or off), tool calls, streaming,
 `stop` strings, token counting. Not yet: images (vision), parallel requests (one request at a
 time, others queue), raw completion (`/v1/completions`, Ollama `raw`), embeddings, log

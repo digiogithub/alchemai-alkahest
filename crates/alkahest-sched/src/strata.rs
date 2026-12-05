@@ -32,10 +32,14 @@
 //! scheduler also passes `--vram-reserve-mib` (free VRAM minus the charge) to keep it inside the
 //! charge.
 //!
-//! RAM is charged for the experts left on the host, a fixed host overhead
-//! ([`HOST_OVERHEAD_BYTES`]: the engine process and the bridge in front of it) and the K/V
-//! cache of the whole context in host RAM ([`HOST_KV_BYTES_PER_TOKEN`], measured: 1,802.6 MiB
-//! for 111,872 host tokens), an upper bound since part of it stays on the GPU.
+//! RAM is charged for every weight, whatever the cap: the engine keeps the whole expert set in
+//! pinned (shared, unswappable) host memory and uploads the capped part from there. Measured
+//! end to end on 2026-12-05 with `--vram-experts-gb 11.96` at 131,072 context: 15.9 GB of
+//! `RssShmem` (14.34 GB of experts plus staging) and 4.55 GB anonymous, 20.4 GB in all, against
+//! 20.9 GB charged. On top of the weights come a fixed host overhead ([`HOST_OVERHEAD_BYTES`]:
+//! the engine process and the bridge in front of it) and the K/V cache of the whole context in
+//! host RAM ([`HOST_KV_BYTES_PER_TOKEN`], measured: 1,802.6 MiB for 111,872 host tokens), an
+//! upper bound since part of it stays on the GPU.
 //!
 //! The constants are Inkling's, the only model `strata-inkling` serves; a future Strata model
 //! family gets its own calibration.
@@ -108,13 +112,15 @@ pub fn placement(
     let trunk_bytes = profile.weights_bytes().saturating_sub(expert_bytes);
     let host_kv_bytes = context.saturating_mul(HOST_KV_BYTES_PER_TOKEN);
     let host_fixed = HOST_OVERHEAD_BYTES.saturating_add(host_kv_bytes);
+    // Every weight stays in pinned host memory, on a GPU too (see the module docs).
+    let ram_bytes = profile.weights_bytes().saturating_add(host_fixed);
     if !on_gpu {
         return StrataPlacement {
             trunk_bytes,
             expert_bytes,
             gpu_expert_bytes: 0,
             vram_bytes: 0,
-            ram_bytes: profile.weights_bytes().saturating_add(host_fixed),
+            ram_bytes,
             host_kv_bytes,
         };
     }
@@ -134,7 +140,7 @@ pub fn placement(
         expert_bytes,
         gpu_expert_bytes,
         vram_bytes: fixed.saturating_add(u64::try_from(expert_vram).unwrap_or(u64::MAX)),
-        ram_bytes: (expert_bytes - gpu_expert_bytes).saturating_add(host_fixed),
+        ram_bytes,
         host_kv_bytes,
     }
 }
@@ -183,13 +189,13 @@ mod tests {
         let b = placement(&p, 10_100_000_000, 8192, None, true);
         assert_eq!(b.gpu_expert_bytes, 4 * GB);
         assert_eq!(b.vram_bytes, 10_100_000_000);
-        // RAM: the experts left behind, the host overhead and the context's K/V.
+        // RAM: every weight (pinned on the host whatever the cap), the host overhead and the
+        // context's K/V.
         assert_eq!(
             b.ram_bytes,
-            p.block_expert_bytes.iter().sum::<u64>() - 4 * GB
-                + HOST_OVERHEAD_BYTES
-                + 8192 * HOST_KV_BYTES_PER_TOKEN
+            p.weights_bytes() + HOST_OVERHEAD_BYTES + 8192 * HOST_KV_BYTES_PER_TOKEN
         );
+        assert_eq!(a.ram_bytes, b.ram_bytes);
         assert_eq!(b.experts_arg_bytes(), 4 * GB);
     }
 
@@ -221,7 +227,7 @@ mod tests {
         assert_eq!(pl.gpu_expert_bytes, pl.expert_bytes);
         assert_eq!(
             pl.ram_bytes,
-            HOST_OVERHEAD_BYTES + 8192 * HOST_KV_BYTES_PER_TOKEN
+            p.weights_bytes() + HOST_OVERHEAD_BYTES + 8192 * HOST_KV_BYTES_PER_TOKEN
         );
         assert!(pl.experts_arg_bytes() >= pl.expert_bytes);
         assert_eq!(pl.experts_arg_bytes() % CENTI_GB, 0);

@@ -436,7 +436,10 @@ fn strata_places_experts_within_the_budget() {
     assert_eq!(est.vram_bytes, 10_100_000_000);
     assert_eq!(
         est.ram_bytes,
-        14_340_000_000 - 4 * GB + HOST_OVERHEAD_BYTES + 8192 * HOST_KV_BYTES_PER_TOKEN
+        // Every weight stays pinned on the host whatever the cap (measured 2026-12-05).
+        model.profile.as_ref().unwrap().weights_bytes()
+            + HOST_OVERHEAD_BYTES
+            + 8192 * HOST_KV_BYTES_PER_TOKEN
     );
     assert!(est.fits(64 * GB, 12_625_000_000, 0.8));
     // Strata places itself: no `--fit` reserve and no fit target, the configured fraction holds.
