@@ -1,0 +1,26 @@
+[package]
+name = "alkahest-strata"
+description = "Alkahest: typed client for the `strata-inkling --serve` stdio line protocol (commands, events, capability gating, engine process) and a mock engine that speaks it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "strata-mock-engine"
+path = "src/bin/strata-mock-engine.rs"
+test = false
+doc = false
+
+[dependencies]
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

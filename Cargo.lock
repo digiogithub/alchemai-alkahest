@@ -528,6 +528,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alkahest-strata"
+version = "1.6.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "alkahest-sysinfo"
 version = "1.6.0"
 dependencies = [
