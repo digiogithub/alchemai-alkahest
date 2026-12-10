@@ -113,10 +113,44 @@ Python reference (`model.py` 138 KB) to port faithfully, no public spec of the f
 - Memory planning from the manifest: `ram_weights_gb` + cache + KV; cold bytes count against disk,
   not RAM.
 
-## 6. Recommendation
+## 6. Benchmark on the reference host (2026-12-10)
+
+Product owner decisions of 2026-12-10: download the 11.4 GB pack for a baseline; target is PC only
+(no mobile devices), so the split packs only matter for low-memory PCs.
+
+Setup: RTX 4000 SFF Ada 20 GiB, driver 595.104 (CUDA 13.2), venv with
+`lookatmyquant[cuda] @ 42cd339` (torch 2.14.0+cu130, Triton 3.8; venv 5.5 GB),
+`shinmegamiboson/Qwen4-35B-A3B-LookAtMyQuant-11.4GB` at `f9d2eeb9` (18.4 GB on disk, of which
+6.9 GB n-gram table streamed from disk), MTP companion `...-LookAtMyQuant-mtp` (374 MB).
+`lamq serve --device cuda --context 32768`, three prompts (17x23 steps, thermos explanation,
+iterative Fibonacci), temperature 0, `max_tokens` 768, streaming OpenAI requests, two runs each;
+decode t/s = (completion tokens - 1) / time between first and last streamed chunk.
+
+| Engine / settings | Decode t/s | TTFT | VRAM |
+|---|---|---|---|
+| `lamq`, no MTP (default for this pack: its manifest declares no companion) | 39.9-41.6 | 0.83-0.87 s | 12.2 GiB |
+| `lamq --mtp` (3 draft tokens) | 35.9-55.7 (thermos prompt 36, others 48-56) | 0.82-0.96 s | 13.0 GiB |
+| llama.cpp b12995 `UD-Q4_K_XL`, 32k (from [[development/changes/2026-12-05-qwen4-support]]) | 41.0-42.4 | | 19.0 GiB |
+| the same with `draft = on`, `draft_max = 2` | 45.9-52.0 | | 18.2 GiB |
+
+Observations:
+
+- Same speed class as llama.cpp, with about 6-7 GiB less VRAM: on this card the pack leaves room
+  for a second model or a longer context.
+- First cold request through `lamq benchmark`: 14.8 s prefill for 37 tokens and 7.6 t/s, Triton
+  JIT and graph capture. `lamq serve` warms up at start (52 s load), so a supervised engine must
+  not count the first request as a health signal and should keep the process alive.
+- With `--mtp` at temperature 0 the outputs differ from the plain run (563 vs 586 tokens on the
+  first prompt); the answers stay correct. Upstream calls the verification lossless; the
+  difference is most likely batched-verify numerics, not sampling.
+- The prompts differ from the 2026-12-05 llama.cpp run and the GGUF is no longer on disk, so the
+  comparison is indicative, not paired.
+
+## 7. Recommendation
 
 For the reference host (RTX 4000 Ada 20 GB, 93 GB RAM) the split is the wrong pack: the
 11.4 GB whole pack fits in VRAM, keeps the fused CUDA path and has the same `stock` accuracy.
-The split matters for 8 GB laptops and phones. Order: option A for the 11.4 GB pack (measure
-real t/s against our llama.cpp + MTP baseline of 46-52 t/s), then phase 1-2 of option D as a
-spike, and decide on the full Rust engine with those numbers.
+The split matters only for low-memory PCs (no mobile target). Measured (section 6): the
+`lamq` engine matches llama.cpp speed with less VRAM, so option A ([[ALK-US-0164]]) is worth
+doing. The Rust engine ([[ALK-US-0165]]) would remove Python and torch (5.5 GB venv) but brings
+no speed by itself; keep it as a spike behind option A.
