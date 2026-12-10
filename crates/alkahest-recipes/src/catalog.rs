@@ -27,6 +27,7 @@ const BUILTIN: &[&str] = &[
     include_str!("../../../recipes/stable-diffusion-cpp.toml"),
     include_str!("../../../recipes/ptts-openai-server.toml"),
     include_str!("../../../recipes/strata.toml"),
+    include_str!("../../../recipes/lamq.toml"),
 ];
 
 /// A recipe file that was found but could not be used.

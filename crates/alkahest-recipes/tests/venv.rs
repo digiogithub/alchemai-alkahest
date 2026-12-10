@@ -257,3 +257,68 @@ fn builtin_vllm_recipe_is_pinned_and_follows_the_hardware() {
     assert!(metal.installable_on(&Host::new("macos", "aarch64")));
     assert!(!metal.installable_on(&Host::new("macos", "x86_64")));
 }
+
+#[test]
+fn git_requirements_must_pin_a_full_commit() {
+    let parse = |pkg: &str| {
+        let text = format!(
+            "id = \"e\"\nbase = \"vllm\"\nversion = \"1\"\nexecutable = \"bin/e\"\n[variants.cpu]\n\
+             accelerator = \"cpu\"\n[variants.cpu.venv]\npackages = [\"{pkg}\"]\n"
+        );
+        parse_recipes(&text).map(|_| ()).map_err(|e| e.to_string())
+    };
+    let commit = "42cd33945fe88e9908b16f2dfe5f41d025f16cb0";
+    assert!(
+        parse(&format!(
+            "pkg[cuda] @ git+https://github.com/o/r.git@{commit}"
+        ))
+        .is_ok()
+    );
+    for bad in [
+        // A branch or tag moves; a short hash is ambiguous.
+        "pkg @ git+https://github.com/o/r.git@main".to_string(),
+        "pkg @ git+https://github.com/o/r.git@42cd339".to_string(),
+        format!("pkg @ git+http://github.com/o/r.git@{commit}"),
+        format!("pkg @ git+ssh://git@github.com/o/r.git@{commit}"),
+        format!("pkg @ git+https://github.com/o/r.git@{commit}#egg=x"),
+        format!("--pre @ git+https://github.com/o/r.git@{commit}"),
+        format!("pkg @ https://github.com/o/r/archive/{commit}.tar.gz"),
+    ] {
+        assert!(parse(&bad).unwrap_err().contains("pinned"), "{bad}");
+    }
+}
+
+#[test]
+fn builtin_lamq_recipe_is_pinned_and_follows_the_hardware() {
+    let catalog = Catalog::builtin();
+    let linux = Host::new("linux", "x86_64");
+    let r = catalog
+        .resolve("lamq", None, None, Some(&nvidia((13, 2))), &linux)
+        .unwrap();
+    assert_eq!(r.variant, "cuda13.0");
+    assert_eq!(r.tag, "0.7.0-42cd339");
+    assert_eq!(
+        r.venv.as_ref().unwrap().packages,
+        [
+            "lookatmyquant[cuda] @ git+https://github.com/ShinMegamiBoson/lookatmyquant.git@42cd33945fe88e9908b16f2dfe5f41d025f16cb0"
+        ]
+    );
+    // PyTorch 2.14's cu130 wheels need a driver for CUDA 13.0.
+    assert!(
+        catalog
+            .resolve("lamq", None, None, Some(&nvidia((12, 8))), &linux)
+            .is_err()
+    );
+    assert!(!r.installable_on(&Host::new("windows", "x86_64")));
+    let metal = catalog
+        .resolve(
+            "lamq",
+            None,
+            Some("metal"),
+            None,
+            &Host::new("macos", "aarch64"),
+        )
+        .unwrap();
+    assert!(metal.installable_on(&Host::new("macos", "aarch64")));
+    assert!(!metal.installable_on(&Host::new("macos", "x86_64")));
+}

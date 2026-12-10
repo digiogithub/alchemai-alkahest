@@ -8,6 +8,11 @@ sha256 = "f59b534157ba77f8088a344d7dbc0561b77d85bc6c2c50c333f636269a7a4387"
 size = 504
 
 [[files]]
+path = "engines/lamq.toml"
+sha256 = "494c3089253a8f218ed3a8c6892536df45de1705344bda8d57ae3bbb378962f0"
+size = 2090
+
+[[files]]
 path = "engines/llama-cpp-kvstream.toml"
 sha256 = "bb1268807f27dfc83d77b79c8fbe174aca5f3d039d4133641d88567766170414"
 size = 3448

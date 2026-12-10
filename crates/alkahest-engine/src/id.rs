@@ -32,11 +32,13 @@ pub enum EngineId {
     /// run behind Alkahest's llama-server compatible bridge (`alkahest __strata-bridge`).
     /// Opt-in only: never chosen by the automatic rule.
     Strata,
+    /// LookAtMyQuant `lamq serve` (ALK-US-0164): trellis-quantised packs, OpenAI-compatible.
+    Lamq,
 }
 
 impl EngineId {
     /// Every known engine, in display order.
-    pub const ALL: [EngineId; 7] = [
+    pub const ALL: [EngineId; 8] = [
         EngineId::LlamaCpp,
         EngineId::PrismLlamaCpp,
         EngineId::Vllm,
@@ -44,6 +46,7 @@ impl EngineId {
         EngineId::StableDiffusionCpp,
         EngineId::PttsOpenAiServer,
         EngineId::Strata,
+        EngineId::Lamq,
     ];
 
     /// Stable string id.
@@ -56,6 +59,7 @@ impl EngineId {
             EngineId::StableDiffusionCpp => "stable-diffusion-cpp",
             EngineId::PttsOpenAiServer => "ptts-openai-server",
             EngineId::Strata => "strata",
+            EngineId::Lamq => "lamq",
         }
     }
 
@@ -68,6 +72,7 @@ impl EngineId {
             EngineId::StableDiffusionCpp => &["sd-server"],
             EngineId::PttsOpenAiServer => &["ptts-openai-server"],
             EngineId::Strata => &["strata-inkling"],
+            EngineId::Lamq => &["lamq"],
         }
     }
 
@@ -213,12 +218,18 @@ pub enum ApiDialect {
     SdServer,
     /// Gradium `ptts-openai-server` (`/v1/audio/speech`, `/v1/audio/voices`).
     PttsServer,
+    /// LookAtMyQuant `lamq serve`: OpenAI `/v1/chat/completions` (with `reasoning_content`),
+    /// Anthropic `/v1/messages` and `/health`; no raw completions, embeddings or tokenize.
+    LamqOpenAi,
 }
 
 impl ApiDialect {
     /// Whether the engine answers OpenAI-compatible `/v1/chat/completions` directly.
     pub fn openai_compatible(self) -> bool {
-        matches!(self, ApiDialect::LlamaServer | ApiDialect::VllmOpenAi)
+        matches!(
+            self,
+            ApiDialect::LlamaServer | ApiDialect::VllmOpenAi | ApiDialect::LamqOpenAi
+        )
     }
 }
 

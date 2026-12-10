@@ -306,6 +306,7 @@ fn agrees_with_the_catalog_default_engine() {
         ModelFormat::Gguf,
         ModelFormat::Safetensors,
         ModelFormat::Ggml,
+        ModelFormat::Lamq,
     ] {
         for kind in ModelKind::ALL {
             for quant in [None, Some("Q4_K_M"), Some("PQ2_0"), Some("PTQ1_0")] {

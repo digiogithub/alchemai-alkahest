@@ -1,0 +1,44 @@
+# Engine recipe: lamq, the LookAtMyQuant runtime (ALK-US-0164; research note
+# docs/research/lookatmyquant-qwen4-split-rust-engine.md).
+#
+# lamq is a Python package (MIT, github.com/ShinMegamiBoson/lookatmyquant) that publishes no
+# releases or wheels, so it is installed into its own virtual environment below
+# `<engines dir>/lamq/<version>-<variant>/` straight from the repository, pinned to a full
+# commit. The version below is upstream's package version at that commit plus the short hash.
+# Moving the pin means editing the commit in every variant and re-running the opt-in GPU test.
+#
+# The install downloads several GB (PyTorch with its CUDA runtime, about 5.5 GB on disk) and
+# needs network access to PyPI and GitHub, and `git` on PATH; Alkahest never does it implicitly
+# unless `engines.auto_install` is set.
+#
+# Variants:
+#   cuda13.0   Linux x86_64 and aarch64 with an NVIDIA GPU of the Ampere generation or newer
+#              (SM 80+) and a driver for CUDA 13.0 (`torch==2.14.0`, cu130 wheels, Triton).
+#   metal      macOS on Apple Silicon: MLX backend (`mlx`, `mlx-lm`).
+
+id = "lamq"
+version = "0.7.0-42cd339"
+description = "LookAtMyQuant lamq (OpenAI-compatible server for LookAtMyQuant packs)"
+license = "MIT"
+homepage = "https://github.com/ShinMegamiBoson/lookatmyquant"
+# The console script `pip` creates inside the environment.
+executable = "bin/lamq"
+
+[variants."cuda13.0"]
+accelerator = "cuda"
+cuda = "13.0"
+notes = "Linux with an NVIDIA GPU (Ampere or newer). Needs uv or python3 (3.10+), git and about 6 GB of disk."
+[variants."cuda13.0".venv]
+python = "3.12"
+packages = ["lookatmyquant[cuda] @ git+https://github.com/ShinMegamiBoson/lookatmyquant.git@42cd33945fe88e9908b16f2dfe5f41d025f16cb0"]
+os = ["linux"]
+arch = ["x86_64", "aarch64"]
+
+[variants."metal"]
+accelerator = "metal"
+notes = "macOS on Apple Silicon (MLX). Needs uv or python3 (3.10+) and git."
+[variants."metal".venv]
+python = "3.12"
+packages = ["lookatmyquant @ git+https://github.com/ShinMegamiBoson/lookatmyquant.git@42cd33945fe88e9908b16f2dfe5f41d025f16cb0"]
+os = ["macos"]
+arch = ["aarch64"]

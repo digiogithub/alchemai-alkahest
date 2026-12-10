@@ -120,6 +120,17 @@ pub enum HfPullError {
         /// Reported value.
         digest: String,
     },
+    /// A LookAtMyQuant pack whose `manifest.json` names a format the `lamq` engine adapter
+    /// does not know (ALK-US-0164).
+    #[error("`{repo}` is a LookAtMyQuant pack of format `{format}`; Alkahest supports {supported}")]
+    UnsupportedLamq {
+        /// Repository id.
+        repo: String,
+        /// The `format` field of its `manifest.json` (empty when missing or unreadable).
+        format: String,
+        /// The supported formats, comma separated.
+        supported: String,
+    },
 }
 
 /// The files a pull will fetch, chosen from a repository listing.
@@ -274,10 +285,15 @@ pub async fn pull_hf_with(
             &info,
             &repo,
             sel.files,
+            Vec::new(),
             name,
             crate::safetensors::Flavour::Phonon(sel.weights),
         )
         .await;
+    }
+    // LookAtMyQuant packs are folders only the `lamq` runtime loads (ALK-US-0164).
+    if crate::lamq::is_lamq_repo(&files) {
+        return crate::lamq::pull_lamq(transfer, client, hf, overlays, &info).await;
     }
     // whisper.cpp repositories hold `ggml-*.bin` files and no GGUF.
     if format == PullFormat::Auto

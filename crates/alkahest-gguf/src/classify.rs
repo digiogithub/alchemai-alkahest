@@ -127,6 +127,10 @@ pub enum ModelFormat {
     Safetensors,
     /// The legacy ggml container (`ggml-*.bin`), the only format whisper.cpp loads.
     Ggml,
+    /// A LookAtMyQuant pack (`manifest.json` format `qwen4-packed-1` or
+    /// `qwen4-packed-1-split`): trellis-quantised weights in a folder only the `lamq` runtime
+    /// loads (ALK-US-0164).
+    Lamq,
 }
 
 impl ModelFormat {
@@ -136,6 +140,7 @@ impl ModelFormat {
             Self::Gguf => "gguf",
             Self::Safetensors => "safetensors",
             Self::Ggml => "ggml",
+            Self::Lamq => "lamq",
         }
     }
 
@@ -145,6 +150,7 @@ impl ModelFormat {
             Self::Gguf => "GGUF",
             Self::Safetensors => "safetensors",
             Self::Ggml => "GGML",
+            Self::Lamq => "LAMQ",
         }
     }
 }

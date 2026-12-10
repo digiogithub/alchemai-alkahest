@@ -347,6 +347,9 @@ pub fn parse_pin(text: &str) -> Result<Pin> {
             .and_then(|p| p.as_array())
             .and_then(|p| p.first())
             .and_then(|p| p.as_str())
+            // A git direct reference (`name @ git+https://...@<commit>`, ALK-US-0164) is not
+            // a PyPI project; its upstream is the GitHub homepage.
+            .filter(|p| !p.contains(" @ git+"))
         {
             pypi = Some(
                 pkg.split(['=', '<', '>', '['])
@@ -500,9 +503,13 @@ mod tests {
     fn recipes_parse_into_pins() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let pins = read_pins(&root).unwrap();
-        assert_eq!(pins.len(), 12);
+        assert_eq!(pins.len(), 13);
         let by = |id: &str| pins.iter().find(|p| p.id == id).unwrap();
         assert_eq!(by("vllm").upstream, Upstream::PyPi("vllm".into()));
+        assert_eq!(
+            by("lamq").upstream,
+            Upstream::GitHub("ShinMegamiBoson/lookatmyquant".into())
+        );
         assert_eq!(
             by("prism-llama-cpp").upstream,
             Upstream::GitHub("PrismML-Eng/llama.cpp".into())

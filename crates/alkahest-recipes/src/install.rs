@@ -465,6 +465,7 @@ const ENGINE_LICENSES: &[(&str, &str)] = &[
         include_str!("../../../packaging/licenses/prism-llama-cpp.txt"),
     ),
     ("vllm", include_str!("../../../packaging/licenses/vllm.txt")),
+    ("lamq", include_str!("../../../packaging/licenses/lamq.txt")),
     (
         "whisper-cpp",
         include_str!("../../../packaging/licenses/whisper-cpp.txt"),

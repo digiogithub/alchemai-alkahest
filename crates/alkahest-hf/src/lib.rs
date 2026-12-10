@@ -25,6 +25,7 @@ mod client;
 mod error;
 pub mod ggml;
 pub mod gguf;
+pub mod lamq;
 pub mod phonon;
 pub mod pull;
 mod recommended;

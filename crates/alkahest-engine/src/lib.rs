@@ -18,6 +18,7 @@ pub mod engine;
 pub mod error;
 pub mod id;
 pub mod install;
+pub mod lamq;
 pub mod launch;
 pub mod llama_cpp;
 pub mod locator;
@@ -37,6 +38,7 @@ pub use id::{ApiDialect, EngineId, EngineKey};
 pub use install::{
     BuiltinRecipes, DynamicRecipes, EngineInstaller, InstallFuture, RecipeInstaller, RecipeSource,
 };
+pub use lamq::LamqEngine;
 pub use launch::{HealthCheck, LaunchRequest, LaunchSpec, ReadyPredicate};
 pub use llama_cpp::{
     DECISION_SLOTS, EMBED_BATCH_DEFAULT, LlamaCppEngine, TemplateSource, builtin_template_for_go,

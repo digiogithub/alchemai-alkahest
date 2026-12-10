@@ -95,7 +95,9 @@ pub fn missing_libraries(needed: &[Vec<String>], dirs: &[PathBuf]) -> Vec<String
 }
 
 /// Checks that the CUDA runtime a `cudaN` build needs is reachable, and fails with an
-/// actionable message when it is not. Variants that are not CUDA builds always pass.
+/// actionable message when it is not. Variants that are not CUDA builds always pass, and so do
+/// Python virtual environments (`pyvenv.cfg` in `install_dir`: vLLM, lamq), whose PyTorch wheels
+/// bring their own CUDA runtime (`nvidia-*` packages) and load it from `site-packages`.
 ///
 /// `install_dir` and `library_dirs` are the engine's own directories (where a companion
 /// archive puts the libraries); the system locations of [`system_cuda_dirs`] follow.
@@ -112,6 +114,9 @@ pub fn check_cuda_runtime(
     let Some(major) = cuda_major_of_variant(variant) else {
         return Ok(());
     };
+    if install_dir.join("pyvenv.cfg").is_file() {
+        return Ok(());
+    }
     let needed = cuda_runtime_libraries(os, major);
     if needed.is_empty() {
         return Ok(());

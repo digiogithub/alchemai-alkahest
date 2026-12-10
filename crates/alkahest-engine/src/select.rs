@@ -4,7 +4,8 @@
 //! `prism-b10777-e3de715` build), other GGUF -> mainline llama.cpp, safetensors -> vLLM (Linux
 //! with NVIDIA, macOS on Apple Silicon), speech to text -> whisper.cpp, text to speech ->
 //! `ptts-openai-server`, image and video ->
-//! stable-diffusion.cpp. A per-model `engine` setting overrides the rule; it may pin a version
+//! stable-diffusion.cpp, LookAtMyQuant packs -> `lamq` (ALK-US-0164; Linux with NVIDIA, macOS
+//! on Apple Silicon). A per-model `engine` setting overrides the rule; it may pin a version
 //! as `<id>@<version>` (`llama-cpp@b6500`), which is how a model keeps an older build while
 //! others move to the newest (ALK-SP-0003.R5).
 //!
@@ -95,6 +96,20 @@ impl Platform {
             }
         }
     }
+
+    /// Why the `lamq` runtime cannot run here, or `None` when it can: its CUDA backend is
+    /// PyTorch + Triton on Linux (Ampere or newer), its other backend MLX on Apple Silicon.
+    pub fn lamq_unsupported_reason(&self) -> Option<String> {
+        match (self.os, self.accelerator) {
+            (Os::Linux, Accelerator::Cuda { .. }) => None,
+            (Os::MacOs, Accelerator::Metal) if self.aarch64 => None,
+            _ => Some(
+                "LookAtMyQuant packs run on Linux with an NVIDIA GPU (Ampere or newer) or on \
+                 macOS with Apple Silicon"
+                    .into(),
+            ),
+        }
+    }
 }
 
 /// Why an engine was chosen; used in diagnostics and in "not installed" errors.
@@ -114,6 +129,8 @@ pub enum SelectionReason {
     Image,
     /// Any other GGUF model.
     Gguf,
+    /// A LookAtMyQuant pack.
+    Lamq,
 }
 
 impl fmt::Display for SelectionReason {
@@ -126,6 +143,7 @@ impl fmt::Display for SelectionReason {
             SelectionReason::TextToSpeech => f.write_str("a text-to-speech model"),
             SelectionReason::Image => f.write_str("an image generation model"),
             SelectionReason::Gguf => f.write_str("GGUF weights"),
+            SelectionReason::Lamq => f.write_str("a LookAtMyQuant pack"),
         }
     }
 }
@@ -275,6 +293,14 @@ pub fn select_engine_with(
             reason,
         });
     }
+    if choice.engine == EngineId::Lamq
+        && let Some(reason) = platform.lamq_unsupported_reason()
+    {
+        return Err(EngineError::UnsupportedPlatform {
+            engine: EngineId::Lamq,
+            reason,
+        });
+    }
     Ok(choice)
 }
 
@@ -296,6 +322,9 @@ fn automatic(req: &LaunchRequest) -> (EngineId, SelectionReason) {
             return (EngineId::StableDiffusionCpp, SelectionReason::Image);
         }
         _ => {}
+    }
+    if req.format == ModelFormat::Lamq {
+        return (EngineId::Lamq, SelectionReason::Lamq);
     }
     if req.format == ModelFormat::Safetensors {
         return (EngineId::Vllm, SelectionReason::Safetensors);

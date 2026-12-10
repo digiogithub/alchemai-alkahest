@@ -180,8 +180,9 @@ pub fn gpu_policy(model: &ResolvedModel) -> GpuLayers {
 
 /// Estimates `model` under `opts` with `usable_vram` free for it.
 ///
-/// GGUF models use the full estimator; models without a profile (safetensors) are charged
-/// their weights, on the GPU for vLLM on a GPU machine and in RAM otherwise.
+/// GGUF models use the full estimator; LookAtMyQuant packs their manifest's resident size;
+/// other models without a profile (safetensors) are charged their weights, on the GPU for vLLM
+/// on a GPU machine and in RAM otherwise.
 pub fn placement(
     model: &ResolvedModel,
     opts: &SchedulerOptions,
@@ -224,6 +225,17 @@ pub fn placement(
             estimate(profile, &cfg)
         }
         None => {
+            // LookAtMyQuant packs: resident weights from manifest.json, streamed parts free.
+            if model.dialect == ApiDialect::LamqOpenAi
+                && let Some(p) = crate::lamq::LamqProfile::from_dir(&model.request.model_path)
+            {
+                return crate::lamq::estimate_lamq(
+                    &p,
+                    context_length(model, opts),
+                    s.draft != Some(false),
+                    policy != GpuLayers::None,
+                );
+            }
             // vLLM on a GPU: weights plus KV cache from the snapshot's config.json.
             if policy != GpuLayers::None
                 && model.dialect == ApiDialect::VllmOpenAi

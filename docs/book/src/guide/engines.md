@@ -13,6 +13,7 @@ rules, clean shutdown, no orphans). Engines are installed from **recipes**.
 | `stable-diffusion-cpp` | image generation (`/v1/images/generations`) | prebuilt for most platforms |
 | `ptts-openai-server` | text-to-speech (`/v1/audio/speech`) | Phonon; built from source with Cargo |
 | `strata` | Inkling 2 MoE models, chat only | opt-in; experts tiered over VRAM and RAM ([below](#strata-moe-models-that-do-not-fit-in-vram)) |
+| `lamq` | LookAtMyQuant packs, chat only | Linux with NVIDIA (Ampere or newer), Apple Silicon; a Python virtual environment ([below](#lookatmyquant-packs)) |
 
 Next to these, recipes can define [fork engines](#fork-engines): performance forks of llama.cpp
 (or of another engine) that install side by side with mainline and run only for the models
@@ -32,7 +33,7 @@ Alkahest chooses; you only override. In order:
 1. the model's own `engine` setting (`alkahest config model <m> set engine=prism-llama-cpp`,
    optionally pinned: `engine=llama-cpp@b11669`);
 2. image and video kinds run on stable-diffusion.cpp, speech-to-text on whisper.cpp;
-3. safetensors snapshots run on vLLM;
+3. LookAtMyQuant packs run on `lamq`, safetensors snapshots on vLLM;
 4. `PQ2_0` and `PTQ1_0` quantisations run on the PrismML fork;
 5. every other GGUF runs on mainline llama.cpp.
 
@@ -118,6 +119,27 @@ alkahest run <that model> "Hello"
 
 A newer fork build is used when the tested one is not installed; pin it strictly with
 `engine=prism-llama-cpp@<version>`.
+
+## LookAtMyQuant packs
+
+[LookAtMyQuant](https://github.com/ShinMegamiBoson/lookatmyquant) publishes trellis-quantised
+models (Qwen4-35B-A3B and others) as folders that only its own runtime, `lamq` (Python, MIT),
+loads. Alkahest pulls such a repository whole and runs it on the `lamq` engine:
+
+```sh
+alkahest engines install lamq     # about 6 GB: PyTorch and its CUDA runtime, or MLX on a Mac
+alkahest pull hf.co/shinmegamiboson/Qwen4-35B-A3B-LookAtMyQuant-11.4GB
+alkahest run hf.co/shinmegamiboson/Qwen4-35B-A3B-LookAtMyQuant-11.4GB:lamq
+```
+
+- The pull also fetches the pack's companions (its MTP drafter, an n-gram table kept in another
+  repository) into the same model, so the engine never downloads anything itself.
+- `draft=false` turns the MTP drafter off, `draft_max` sets the tokens it proposes per step,
+  `kv_cache_type_k` selects the K/V cache (`bf16`, `q8_0`, `q4_0`, `host_q8`), and
+  `extra_args` passes anything else (`--router-mode fast` on split packs).
+- The first start of a pack takes about a minute (warm-up and kernel compilation).
+- Whole packs keep their weights in VRAM; split packs (`*-split`, for PCs with little memory)
+  keep part of the experts on disk and read them per token.
 
 ## Strata: MoE models that do not fit in VRAM
 

@@ -14,6 +14,7 @@
 pub mod admission;
 pub mod backend;
 pub mod error;
+pub mod lamq;
 pub mod memory;
 pub mod metrics;
 pub mod safetensors;

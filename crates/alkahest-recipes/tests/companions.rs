@@ -280,6 +280,16 @@ fn cuda_runtime_detection_names_the_missing_libraries_and_the_remedy() {
 }
 
 #[test]
+fn python_environments_bring_their_own_cuda_runtime() {
+    // A venv engine (vLLM, lamq) loads the CUDA runtime of its PyTorch wheels, never the
+    // system's: with no CUDA 13 libraries in the install, the `cuda13.0` venv still passes
+    // (whether the system has them depends on the machine, so it is not asserted).
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("pyvenv.cfg"), b"home = /usr/bin\n").unwrap();
+    assert!(check_cuda_runtime("cuda13.0", "linux", dir.path(), &[]).is_ok());
+}
+
+#[test]
 fn a_cuda_build_without_runtime_fails_with_an_actionable_error() {
     // CUDA 99 cannot exist on the machine, so the check fails whatever the host has.
     let dir = tempfile::tempdir().unwrap();

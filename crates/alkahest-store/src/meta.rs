@@ -212,6 +212,8 @@ impl ModelInfo {
             ModelFormat::Gguf
         } else if cfg.model_format.eq_ignore_ascii_case("ggml") {
             ModelFormat::Ggml
+        } else if cfg.model_format.eq_ignore_ascii_case("lamq") {
+            ModelFormat::Lamq
         } else if cfg.model_format.eq_ignore_ascii_case("safetensors") || tensor_model {
             ModelFormat::Safetensors
         } else {
@@ -313,7 +315,8 @@ impl ModelInfo {
     }
 
     /// Id of the engine that would run this model by default (`llama-cpp`,
-    /// `prism-llama-cpp`, `vllm`, `whisper-cpp`, `stable-diffusion-cpp`, `ptts-openai-server`),
+    /// `prism-llama-cpp`, `vllm`, `whisper-cpp`, `stable-diffusion-cpp`, `ptts-openai-server`,
+    /// `lamq`),
     /// following the engine-choice rule of ALK-SP-0003.R2. A per-model override in the configuration
     /// overlay wins over it.
     pub fn default_engine(&self) -> &'static str {
@@ -321,6 +324,7 @@ impl ModelInfo {
             ModelKind::SpeechToText => "whisper-cpp",
             ModelKind::TextToSpeech => "ptts-openai-server",
             ModelKind::Image | ModelKind::Video => "stable-diffusion-cpp",
+            _ if self.format == ModelFormat::Lamq => "lamq",
             _ if self.format == ModelFormat::Safetensors => "vllm",
             _ if self.needs_prism || self.quantization.as_deref().is_some_and(is_prism_quant) => {
                 "prism-llama-cpp"

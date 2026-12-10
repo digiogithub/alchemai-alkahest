@@ -861,19 +861,52 @@ fn check_base(id: &str, base: Option<&str>) -> std::result::Result<Option<String
     }
 }
 
-/// Validates a `venv` table: pinned requirements, https indexes, nothing that `pip` would read
-/// as an option.
+/// Whether `p` is a PEP 508 direct reference to a git repository pinned to a full commit:
+/// `name[extra,...] @ git+https://host/path@<40 hex>` (ALK-US-0164; projects that publish no
+/// wheels). The commit pins the code as `==` pins a release; branches and tags, which move,
+/// are refused.
+fn is_pinned_git_requirement(p: &str) -> bool {
+    let Some((name, url)) = p.split_once(" @ ") else {
+        return false;
+    };
+    let name_ok = !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '[' | ']' | ','));
+    let Some(rest) = url.strip_prefix("git+https://") else {
+        return false;
+    };
+    let Some((repo, commit)) = rest.rsplit_once('@') else {
+        return false;
+    };
+    let repo_ok = !repo.is_empty()
+        && repo.contains('/')
+        && repo
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'));
+    let commit_ok =
+        commit.len() == 40 && commit.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
+    name_ok && repo_ok && commit_ok
+}
+
+/// Validates a `venv` table: pinned requirements (`==`, or a git direct reference pinned to a
+/// commit), https indexes, nothing that `pip` would read as an option.
 fn check_venv(v: &VenvBuild) -> std::result::Result<(), String> {
     if v.packages.is_empty() {
         return Err("`packages` is empty".into());
     }
     for p in &v.packages {
+        if is_pinned_git_requirement(p) {
+            continue;
+        }
         let ok_chars = p.chars().all(|c| {
             c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '=' | '+' | '[' | ']' | ',')
         });
         if p.starts_with('-') || !ok_chars || !p.contains("==") {
             return Err(format!(
-                "package `{p}` must be a requirement pinned with `==` (for example `vllm==0.11.0`)"
+                "package `{p}` must be a requirement pinned with `==` (for example \
+                 `vllm==0.11.0`) or `name @ git+https://host/repo@<40-hex commit>`"
             ));
         }
     }

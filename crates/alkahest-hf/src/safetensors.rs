@@ -238,6 +238,7 @@ pub(crate) async fn pull_snapshot(
         info,
         &repo,
         files,
+        Vec::new(),
         name,
         Flavour::Vllm,
     )
@@ -252,10 +253,29 @@ pub(crate) enum Flavour {
     Vllm,
     /// A Gradium Phonon checkpoint folder ([`crate::phonon`]) with these weights.
     Phonon(crate::phonon::PhononWeights),
+    /// A LookAtMyQuant pack ([`crate::lamq`]): config facts from `manifest.json` and
+    /// `config.json`, recommended sampling parameters from the repository.
+    Lamq,
 }
 
-/// Downloads `files` of `repo` (pinned to the revision in `info`), stores them as
-/// [`media_type::SAFETENSORS_FILE`] layers named by repository path under `name`, writes the
+/// Files of another repository stored inside a snapshot under `prefix/` (ALK-US-0164): the
+/// companions a LookAtMyQuant pack declares (its MTP drafter, its n-gram table), fetched with
+/// the pack so the engine never downloads anything itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Companion {
+    /// Repository id (`org/name`).
+    pub repo: String,
+    /// Commit the files are pinned to.
+    pub revision: String,
+    /// Directory inside the snapshot (`mtp`), without slashes at either end.
+    pub prefix: String,
+    /// Files to fetch, with their paths in the companion repository.
+    pub files: Vec<RepoFile>,
+}
+
+/// Downloads `files` of `repo` (pinned to the revision in `info`) and the files of each
+/// companion (pinned to its own revision, stored under its prefix), stores them as
+/// [`media_type::SAFETENSORS_FILE`] layers named by snapshot path under `name`, writes the
 /// manifest and builds the snapshot directory.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn install_snapshot(
@@ -265,6 +285,7 @@ pub(crate) async fn install_snapshot(
     info: &ModelInfo,
     repo: &str,
     files: Vec<RepoFile>,
+    companions: Vec<Companion>,
     name: ModelName,
     flavour: Flavour,
 ) -> Result<HfPullOutcome, HfPullError> {
@@ -289,8 +310,22 @@ pub(crate) async fn install_snapshot(
     } else {
         revision.as_str()
     };
-    let mut planned = Vec::with_capacity(files.len());
-    for file in files {
+    // (repository, revision, path in that repository, the file under its snapshot path).
+    let mut sources: Vec<(String, String, String, RepoFile)> = files
+        .into_iter()
+        .map(|f| (repo.clone(), rev.to_string(), f.path.clone(), f))
+        .collect();
+    for c in companions {
+        for f in c.files {
+            let local = RepoFile {
+                path: format!("{}/{}", c.prefix, f.path),
+                ..f.clone()
+            };
+            sources.push((c.repo.clone(), c.revision.clone(), f.path, local));
+        }
+    }
+    let mut planned = Vec::with_capacity(sources.len());
+    for (src_repo, src_rev, remote, file) in sources {
         match &file.sha256 {
             Some(hex) => {
                 let digest: Digest =
@@ -301,7 +336,7 @@ pub(crate) async fn install_snapshot(
                             digest: hex.clone(),
                         })?;
                 let size = file.size.unwrap_or(0);
-                let url = client.resolve_url(&repo, Some(rev), &file.path)?;
+                let url = client.resolve_url(&src_repo, Some(&src_rev), &remote)?;
                 let bearer = client.bearer_for(&url).map(str::to_string);
                 planned.push(Planned {
                     spec: Some(BlobSpec {
@@ -322,7 +357,7 @@ pub(crate) async fn install_snapshot(
                 if listed.is_none_or(|s| s > MAX_UNVERIFIED_BYTES) {
                     return Err(HfPullError::NoDigest(file.path));
                 }
-                let bytes = client.file_bytes(&repo, rev, &file.path).await?;
+                let bytes = client.file_bytes(&src_repo, &src_rev, &remote).await?;
                 if Some(bytes.len() as u64) != listed {
                     return Err(HfPullError::BadFile {
                         file: file.path,
@@ -398,7 +433,7 @@ pub(crate) async fn install_snapshot(
     let mut recommended_json = None;
     // Sampling advice is for text generation; a speech checkpoint has none to give.
     let advice = match flavour {
-        Flavour::Vllm => Some(client.recommended_params(&repo, Some(rev)).await),
+        Flavour::Vllm | Flavour::Lamq => Some(client.recommended_params(&repo, Some(rev)).await),
         Flavour::Phonon(_) => None,
     };
     match advice.unwrap_or_else(|| Ok(Default::default())) {
@@ -417,6 +452,12 @@ pub(crate) async fn install_snapshot(
         .sum();
     let mut config = match flavour {
         Flavour::Phonon(weights) => crate::phonon::phonon_config(&config_json, info, weights),
+        Flavour::Lamq => {
+            let manifest_json: serde_json::Value = read("manifest.json")
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or(serde_json::Value::Null);
+            crate::lamq::lamq_config(&manifest_json, &facts, info)
+        }
         Flavour::Vllm => {
             let mut config = ModelConfig {
                 model_format: "safetensors".into(),

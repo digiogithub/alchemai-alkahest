@@ -5,7 +5,7 @@ title: Engines and recipes
 status: backlog
 labels: [engine, recipes]
 created: 2026-10-16T22:37:34Z
-updated: 2026-12-05T09:04:07Z
+updated: 2026-12-10T22:52:18Z
 requirements:
   R1:
     status: backlog
@@ -35,11 +35,15 @@ requirements:
         - crates/alkahest-engine/src/llama_cpp.rs#LlamaCppEngine
         - crates/alkahest-engine/src/vllm.rs#VllmEngine
         - crates/alkahest-engine/src/strata.rs#StrataEngine
+        - crates/alkahest-engine/src/lamq.rs#LamqEngine
         - crates/alkahest-recipes/src/build.rs#build_venv
         - crates/alkahest-recipes/src/recipe.rs#VenvBuild
         - crates/alkahest-sched/src/safetensors.rs#estimate_vllm
+        - crates/alkahest-sched/src/lamq.rs#estimate_lamq
+        - crates/alkahest-hf/src/lamq.rs#pull_lamq
         - recipes/vllm.toml
         - recipes/strata.toml
+        - recipes/lamq.toml
       tests:
         - crates/alkahest-engine/tests/selection.rs#bonsai_routing
         - crates/alkahest-engine/tests/selection.rs#rules_by_format_kind_and_quant
@@ -54,6 +58,8 @@ requirements:
         - crates/alkahest-recipes/tests/venv.rs#venv_install_with_uv_creates_the_environment_in_place
         - crates/alkahest-recipes/tests/venv.rs#venv_install_falls_back_to_python_and_pip_without_uv
         - crates/alkahest-recipes/tests/venv.rs#builtin_vllm_recipe_is_pinned_and_follows_the_hardware
+        - crates/alkahest-recipes/tests/venv.rs#builtin_lamq_recipe_is_pinned_and_follows_the_hardware
+        - crates/alkahest-recipes/tests/venv.rs#git_requirements_must_pin_a_full_commit
         - crates/alkahest-engine/tests/forks.rs#automatic_selection_never_picks_a_fork
         - crates/alkahest-engine/tests/forks.rs#an_engine_setting_naming_the_fork_runs_it
         - crates/alkahest-engine/tests/forks.rs#a_fork_that_is_not_installed_names_its_install_command
@@ -62,6 +68,10 @@ requirements:
         - crates/alkahest-engine/tests/forks.rs#an_installed_fork_runs_without_its_recipe
         - crates/alkahest-engine/tests/strata.rs#selected_only_by_the_engine_setting
         - crates/alkahest-engine/src/select.rs#strata_is_selected_only_when_requested
+        - crates/alkahest-engine/tests/lamq.rs#packs_select_lamq_where_it_runs
+        - crates/alkahest-engine/tests/lamq.rs#command_line_serves_the_snapshot_offline
+        - crates/alkahest-hf/tests/lamq.rs#whole_pack_is_pulled_with_its_mtp_companion
+        - crates/alkahest-hf/tests/lamq.rs#unknown_pack_formats_are_refused_before_downloading_weights
   R3:
     status: backlog
     trace:
@@ -141,7 +151,7 @@ Each engine SHALL declare its capabilities (chat, completion, embeddings, rerank
 
 ### ALK-SP-0003.R2 — Engine selection
 
-The system SHALL select the engine from the model format and quantization: PQ2_0 and PTQ1_0 GGUF to the PrismML llama.cpp engine, other GGUF to mainline llama.cpp, safetensors to vLLM on Linux with NVIDIA and on macOS with Apple Silicon (M1 to M4, aarch64) where vLLM supports it; a per-model `engine` setting SHALL override the rule. Fork engines (recipes with `base`, ADR 0007) SHALL never be selected automatically; the per-model `engine` setting MAY name a fork engine (`<id>[@<version>]`), which then runs through its family's adapter. The Strata engine (ADR 0009) SHALL never be selected automatically either; it runs only when the per-model `engine` setting or the catalog variant's engine names it.
+The system SHALL select the engine from the model format and quantization: PQ2_0 and PTQ1_0 GGUF to the PrismML llama.cpp engine, other GGUF to mainline llama.cpp, safetensors to vLLM on Linux with NVIDIA and on macOS with Apple Silicon (M1 to M4, aarch64) where vLLM supports it, LookAtMyQuant packs (`manifest.json` format `qwen4-packed-1` or `qwen4-packed-1-split`, ADR 0012) to the `lamq` engine on Linux with NVIDIA and on macOS with Apple Silicon; a per-model `engine` setting SHALL override the rule. Fork engines (recipes with `base`, ADR 0007) SHALL never be selected automatically; the per-model `engine` setting MAY name a fork engine (`<id>[@<version>]`), which then runs through its family's adapter. The Strata engine (ADR 0009) SHALL never be selected automatically either; it runs only when the per-model `engine` setting or the catalog variant's engine names it.
 
 #### Scenario: bonsai routing
 - **WHEN** a Ternary-Bonsai-2 PQ2_0 model is requested
@@ -156,6 +166,10 @@ The system SHALL select the engine from the model format and quantization: PQ2_0
 - **GIVEN** an installed Strata engine
 - **WHEN** an Inkling 2 GGUF model without an `engine` setting is requested
 - **THEN** llama.cpp is launched, and only a model with `engine=strata` (or the `-strata` catalog variant) runs on Strata
+
+#### Scenario: LookAtMyQuant packs run on lamq
+- **WHEN** a LookAtMyQuant pack is requested on Linux with an NVIDIA GPU or on macOS with Apple Silicon
+- **THEN** the `lamq` engine is launched; on any other machine the request fails naming what is missing
 
 ### ALK-SP-0003.R3 — Recipe format
 
