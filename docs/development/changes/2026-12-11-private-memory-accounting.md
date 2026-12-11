@@ -30,7 +30,8 @@ engines.
 ## Decision taken on the way
 
 macOS keeps the full RSS: its private footprint (`proc_pid_rusage` `ri_phys_footprint`) needs
-FFI, and the workspace denies `unsafe_code`. Recorded in ALK-US-0166; revisit if a safe crate
+FFI, and the workspace denies `unsafe_code`. Accepted by the product owner on 2026-12-11;
+revisit if a safe crate
 exposes it.
 
 ## Verification

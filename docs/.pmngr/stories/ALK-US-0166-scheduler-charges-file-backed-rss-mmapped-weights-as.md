@@ -2,7 +2,7 @@
 id: ALK-US-0166
 type: story
 title: Scheduler charges file-backed RSS (mmapped weights) as committed host RAM
-status: in_review
+status: done
 priority: medium
 parent: ALK-EP-0006
 milestone: ALK-M-0003
@@ -10,8 +10,9 @@ author: mcp
 labels: [sched, bug]
 estimate: 3
 created: 2026-12-10T23:34:41Z
-updated: 2026-12-11T08:14:24Z
+updated: 2026-12-11T10:30:51Z
 started: 2026-12-11T08:14:24Z
+closed: 2026-12-11T10:30:51Z
 inbox:
   status: accepted
   source: mcp
