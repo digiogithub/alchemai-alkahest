@@ -124,7 +124,7 @@ impl MemoryProbe for StaticMemoryProbe {
 pub struct Accounted {
     /// The admission estimate.
     pub estimate: MemoryEstimate,
-    /// Resident set size sampled after load.
+    /// Private resident memory sampled after load ([`alkahest_engine::ResourceUsage::private_bytes`]).
     pub measured_ram: Option<u64>,
     /// Process VRAM reported by the driver after load.
     pub measured_vram: Option<u64>,

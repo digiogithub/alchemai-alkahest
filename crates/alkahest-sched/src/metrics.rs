@@ -112,7 +112,9 @@ pub struct ModelStatus {
     pub estimated_ram_bytes: u64,
     /// Estimated VRAM at admission.
     pub estimated_vram_bytes: u64,
-    /// Resident set size of the engine process tree, last sample.
+    /// Resident memory the engine process tree commits, last sample: anonymous plus shared
+    /// pages on Linux (mmapped model files excluded, ALK-US-0166), the full RSS elsewhere.
+    /// The name is kept for API compatibility.
     pub rss_bytes: Option<u64>,
     /// VRAM of the engine process reported by the driver, last sample.
     pub process_vram_bytes: Option<u64>,
@@ -283,7 +285,7 @@ pub fn render_prometheus(snap: &SchedulerSnapshot) -> String {
         (
             "alkahest_model_rss_bytes",
             "gauge",
-            "Resident set size of the engine process tree.",
+            "Resident memory committed by the engine process tree (mmapped model files excluded on Linux).",
             |m| m.rss_bytes.map(|v| v as f64),
         ),
         (

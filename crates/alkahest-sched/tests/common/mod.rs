@@ -277,6 +277,7 @@ impl EngineInstance for FakeEngine {
     fn resource_usage(&self) -> Option<alkahest_engine::ResourceUsage> {
         self.rss.lock().map(|rss| alkahest_engine::ResourceUsage {
             rss_bytes: rss,
+            private_bytes: rss,
             cpu_percent: 0.0,
             processes: 1,
         })

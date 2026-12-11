@@ -171,6 +171,9 @@ async fn usage_and_tokens_per_second() {
     assert_eq!(m.rss_bytes, Some(20 * GIB));
     assert_eq!(m.ram_bytes, 20 * GIB);
     assert!(m.estimated_ram_bytes < GIB);
+    // Charged, but it does not move the weights: the placement label keeps the estimate's
+    // split (ALK-US-0166).
+    assert_eq!(m.processor_label, "100% GPU");
     assert!(s.snapshot().memory.is_some());
 }
 

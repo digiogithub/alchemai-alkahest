@@ -586,7 +586,9 @@ async fn load(inner: &Arc<Inner>, runner: &Arc<Runner>) -> Result<Arc<dyn Engine
     );
     let engine = inner.backend.launch(&runner.model, req).await?;
     // Measured-usage feedback: charge the larger of estimate and measurement from now on.
-    let measured_ram = engine.resource_usage().map(|u| u.rss_bytes);
+    // The measurement is private memory, not RSS: mmapped weights are reclaimable page cache
+    // (ALK-US-0166).
+    let measured_ram = engine.resource_usage().map(|u| u.private_bytes);
     let measured_vram = engine.pid().and_then(|pid| inner.probe.process_vram(pid));
     if let Some(m) = inner
         .state
@@ -1251,17 +1253,17 @@ impl Scheduler {
         let samples: Vec<(Arc<Runner>, Option<u64>, Option<u64>)> = engines
             .into_iter()
             .map(|(r, e)| {
-                let rss = e.resource_usage().map(|u| u.rss_bytes);
+                let private = e.resource_usage().map(|u| u.private_bytes);
                 let vram = e.pid().and_then(|pid| self.inner.probe.process_vram(pid));
-                (r, rss, vram)
+                (r, private, vram)
             })
             .collect();
         let snap = self.inner.probe.snapshot();
         *self.inner.last_memory.lock() = Some(snap);
         let mut st = self.inner.state.lock();
-        for (runner, rss, vram) in samples {
+        for (runner, private, vram) in samples {
             if let Some(m) = st.current(&runner).and_then(|e| e.memory.as_mut()) {
-                m.measured_ram = rss.or(m.measured_ram);
+                m.measured_ram = private.or(m.measured_ram);
                 m.measured_vram = vram.or(m.measured_vram);
             }
         }
@@ -1533,7 +1535,9 @@ fn model_status(
         ),
         None => (0, 0, 0, 0, 0, 0, None, None),
     };
-    let processor = Processor::from_bytes(ram, vram);
+    // Where the weights were placed, as Ollama reports it: the admission split, not the
+    // measured process memory (a runtime's own host memory does not move weights to the CPU).
+    let processor = Processor::from_bytes(est_ram, est_vram);
     let expires_in = e
         .expires_at
         .filter(|_| e.is_idle() && e.phase == Phase::Ready)
