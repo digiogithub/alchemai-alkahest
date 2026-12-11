@@ -1,8 +1,9 @@
 # ADR 0012: LookAtMyQuant packs run on the upstream `lamq` runtime as a venv engine
 
-Status: proposed 2026-12-10, for product owner review (security-tagged parts: the git
-requirement form in venv recipes and the companion downloads). The product owner approved
-starting the work the same day ("adelante arranca") after the baseline benchmark.
+Status: accepted 2026-12-11. Proposed 2026-12-10; the product owner reviewed and approved
+the security-tagged parts (the git requirement form in venv recipes and the companion
+downloads) on 2026-12-11 (agentd #3498), after the GPU end to end recorded in
+[[development/changes/2026-12-11-lamq-engine]].
 
 - Story: [[ALK-US-0164]]. Plan: [[development/plans/ALK-US-0164-lamq-engine]].
 - Requirement: [[ALK-SP-0003]] R2 (engine selection), whose text changes with this ADR.

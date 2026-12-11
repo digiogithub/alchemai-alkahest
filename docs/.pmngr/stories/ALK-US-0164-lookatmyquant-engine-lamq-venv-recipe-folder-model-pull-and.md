@@ -2,7 +2,7 @@
 id: ALK-US-0164
 type: story
 title: "LookAtMyQuant engine: lamq venv recipe, folder-model pull and adapter (PC: CUDA, Metal)"
-status: in_review
+status: done
 priority: medium
 parent: ALK-EP-0011
 milestone: ALK-M-0004
@@ -10,8 +10,9 @@ author: mcp
 labels: [engine, lamq, qwen4, hf]
 estimate: 5
 created: 2026-12-10T22:05:46Z
-updated: 2026-12-10T23:34:52Z
+updated: 2026-12-11T06:21:35Z
 started: 2026-12-10T22:40:34Z
+closed: 2026-12-11T06:21:35Z
 ---
 
 ## Description
