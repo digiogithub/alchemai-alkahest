@@ -2,7 +2,7 @@
 id: ALK-US-0167
 type: story
 title: CUDA container image and GHCR publishing workflow
-status: in_progress
+status: in_review
 priority: high
 parent: ALK-EP-0014
 milestone: ALK-M-0006
@@ -10,7 +10,7 @@ author: mcp
 labels: [packaging, container, ci]
 estimate: 3
 created: 2026-12-12T21:12:01Z
-updated: 2026-12-12T21:12:01Z
+updated: 2026-12-12T21:23:38Z
 started: 2026-12-12T21:12:01Z
 ---
 
