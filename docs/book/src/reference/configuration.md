@@ -73,6 +73,7 @@ These win over every file.
 | Variable | Sets |
 |---|---|
 | `ALKAHEST_HOST` | `server.host` and `server.port` (`host`, `host:port`, `:port` or a URL) |
+| `ALKAHEST_TLS_ENABLED` | `server.tls.enabled` (`true`/`false`; `false` behind a TLS-terminating proxy) |
 | `ALKAHEST_MODELS` | `store.models_dir` |
 | `ALKAHEST_OLLAMA_MODELS` | `store.ollama.path` |
 | `ALKAHEST_OLLAMA_ENABLED` | `store.ollama.enabled` |

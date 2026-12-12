@@ -1,9 +1,16 @@
 # syntax=docker/dockerfile:1.7
 #
-# Headless Alkahest server image (Linux x86_64 and aarch64): the CLI/server built without the
-# `desktop` feature plus the bundled CPU llama.cpp, the same contents as the release tar.gz.
+# Headless Alkahest server images: the CLI/server built without the `desktop` feature.
+#
+#   cpu   (default, Linux x86_64 and aarch64) the bundled CPU llama.cpp, the same contents as
+#         the release tar.gz, on debian slim.
+#   cuda  (Linux x86_64) on the NVIDIA CUDA 12.8 runtime image, whose libcudart/libcublas are
+#         what the `cuda12.8` llama.cpp variant needs; ships that variant and the CPU one. Run
+#         it with the NVIDIA container toolkit (`--gpus all`, or `runtimeClassName: nvidia`
+#         and `nvidia.com/gpu: 1` in Kubernetes).
 #
 #   docker build -t alkahest .
+#   docker build --target cuda -t alkahest:cuda .
 #   docker run -d --name alkahest -p 11435:11435 \
 #     -e ALKAHEST_API_KEY="$(openssl rand -hex 32)" \
 #     -v alkahest:/var/lib/alkahest alkahest
@@ -17,6 +24,7 @@
 
 ARG RUST_VERSION=1.98.1
 ARG DEBIAN_RELEASE=bookworm
+ARG CUDA_IMAGE=12.8.1-runtime-ubuntu24.04
 
 FROM rust:${RUST_VERSION}-${DEBIAN_RELEASE} AS build
 WORKDIR /src
@@ -33,7 +41,36 @@ RUN ALKAHEST_HOME=/tmp/alkahest /out/bin/alkahest engines install llama-cpp --va
     && install -D -m 0644 LICENSE /out/share/doc/alkahest/LICENSE \
     && install -m 0644 NOTICE THIRD_PARTY_LICENSES /out/share/doc/alkahest/
 
-FROM debian:${DEBIAN_RELEASE}-slim
+# The CUDA variant without its `cuda-runtime` companion: the runtime base image already
+# provides libcudart and libcublas, so the 594 MB upstream archive would only duplicate them.
+FROM build AS build-cuda
+RUN ALKAHEST_HOME=/tmp/alkahest-cuda /out/bin/alkahest engines install llama-cpp --variant cuda12.8 \
+    && cp -a /tmp/alkahest-cuda/data/engines/. /out/lib/alkahest/engines/
+
+# Engines installed in the volume (data/engines) shadow the shipped ones of the same version, so
+# a data directory copied from a .deb/systemd install keeps using its own engines.
+FROM nvidia/cuda:${CUDA_IMAGE} AS cuda
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 alkahest \
+    && useradd --system --uid 10001 --gid 10001 --home-dir /var/lib/alkahest --create-home alkahest
+COPY --from=build-cuda /out/ /usr/local/
+ENV ALKAHEST_HOME=/var/lib/alkahest \
+    ALKAHEST_HOST=0.0.0.0:11435 \
+    ALKAHEST_LOG_FORMAT=json \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+USER alkahest
+VOLUME ["/var/lib/alkahest"]
+EXPOSE 11435
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["alkahest", "ps"]
+ENTRYPOINT ["alkahest"]
+CMD ["serve"]
+
+# Last stage = default target, so `docker build .` keeps producing the CPU image.
+
+FROM debian:${DEBIAN_RELEASE}-slim AS cpu
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgomp1 \
     && rm -rf /var/lib/apt/lists/* \

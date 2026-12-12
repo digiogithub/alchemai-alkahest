@@ -996,7 +996,7 @@ impl Config {
 
     /// Applies `ALKAHEST_*` overrides in place and returns the variables that took effect.
     ///
-    /// Recognised: `ALKAHEST_HOST`, `ALKAHEST_MODELS`, `ALKAHEST_OLLAMA_MODELS`,
+    /// Recognised: `ALKAHEST_HOST`, `ALKAHEST_TLS_ENABLED`, `ALKAHEST_MODELS`, `ALKAHEST_OLLAMA_MODELS`,
     /// `ALKAHEST_OLLAMA_ENABLED`, `ALKAHEST_OLLAMA_COMPAT`, `ALKAHEST_KEEP_ALIVE`, `ALKAHEST_MAX_LOADED_MODELS`,
     /// `ALKAHEST_NUM_PARALLEL`, `ALKAHEST_MAX_QUEUE`, `ALKAHEST_MEMORY_FRACTION`,
     /// `ALKAHEST_ENGINES_DIR`,
@@ -1026,6 +1026,12 @@ impl Config {
 
         if let Some(v) = get("ALKAHEST_HOST") {
             self.server.apply_host_spec(&v)?;
+        }
+        // Lets a container behind a TLS-terminating proxy switch the built-in listener off
+        // without editing the configuration file kept in its volume.
+        if let Some(v) = get("ALKAHEST_TLS_ENABLED") {
+            self.server.tls.enabled = parse_bool(&v)
+                .ok_or_else(|| invalid("ALKAHEST_TLS_ENABLED", &v, "expected a boolean"))?;
         }
         if let Some(v) = get("ALKAHEST_MODELS") {
             self.store.models_dir = Some(PathBuf::from(v));
@@ -1397,6 +1403,32 @@ mod tests {
             Some(PathBuf::from("/data/models"))
         );
         assert!(l.sources.contains(&Source::Env("ALKAHEST_HOST".into())));
+    }
+
+    #[test]
+    fn tls_enabled_env_overrides_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = AlkahestPaths::under(tmp.path());
+        write(&paths.user_config_file(), "[server.tls]\nenabled = true\n");
+        let off = load_with(
+            &opts(tmp.path()),
+            &fake(&[("ALKAHEST_TLS_ENABLED", "false")]),
+        )
+        .unwrap();
+        assert!(!off.config.server.tls.enabled);
+        assert!(
+            off.sources
+                .contains(&Source::Env("ALKAHEST_TLS_ENABLED".into()))
+        );
+        let kept = load_with(&opts(tmp.path()), &fake(&[])).unwrap();
+        assert!(kept.config.server.tls.enabled);
+        assert!(
+            load_with(
+                &opts(tmp.path()),
+                &fake(&[("ALKAHEST_TLS_ENABLED", "maybe")])
+            )
+            .is_err()
+        );
     }
 
     #[test]

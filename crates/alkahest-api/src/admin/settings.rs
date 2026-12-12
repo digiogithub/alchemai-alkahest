@@ -338,7 +338,12 @@ fn document(ctx: &AdminContext) -> Value {
             saved.port
         ));
     }
-    for var in ["ALKAHEST_HOST", "ALKAHEST_PORT", "ALKAHEST_OLLAMA_COMPAT"] {
+    for var in [
+        "ALKAHEST_HOST",
+        "ALKAHEST_PORT",
+        "ALKAHEST_OLLAMA_COMPAT",
+        "ALKAHEST_TLS_ENABLED",
+    ] {
         if (ctx.env)(var).is_some() {
             warnings.push(format!(
                 "{var} is set in the server's environment and overrides the file"

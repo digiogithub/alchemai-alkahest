@@ -60,6 +60,18 @@ Setup scripts (`scripts/setup/install.sh`, `install.ps1`), Homebrew, Docker and 
 service are covered in the [install guide](docs/book/src/install.md). Already installed?
 `alkahest update` moves to the newest release.
 
+Container images (CPU, and CUDA for NVIDIA GPUs) are published on every release:
+
+```sh
+docker run -d -p 11435:11435 -e ALKAHEST_API_KEY="$(openssl rand -hex 32)" \
+  -v alkahest:/var/lib/alkahest ghcr.io/digiogithub/alchemai-alkahest:latest
+docker run -d --gpus all -p 11435:11435 -e ALKAHEST_API_KEY="$(openssl rand -hex 32)" \
+  -v alkahest:/var/lib/alkahest ghcr.io/digiogithub/alchemai-alkahest:cuda
+```
+
+Tags, volumes, reusing a package install's data directory and a Kubernetes example are in the
+[Docker guide](docs/book/src/guide/docker.md).
+
 ## Quick start
 
 ```sh
